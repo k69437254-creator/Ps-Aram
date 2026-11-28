@@ -167,9 +167,9 @@ class TranslationActivity : AppCompatActivity() {
             phonePreferences.getString("code", "").orEmpty()
         ) ?: java.security.SecureRandom().nextInt(1_000_000).toString().padStart(6, '0')
         phonePreferences.edit().putString("code", phoneReceiverPairingCode).apply()
-        val phoneAddress = PhoneReceiverServer.localIpv4Address() ?: "غير متاح؛ فعّل Wi-Fi"
+        val phoneReceiverUrl = PhoneReceiverServer.localWebReceiverUrl() ?: "غير متاح؛ فعّل Wi-Fi"
         binding.phoneReceiverInfo.text =
-            "استقبال Tizen / webOS من الهاتف\nالعنوان: $phoneAddress:${com.pslink.core.PsLinkProtocol.PORT}\nرمز الاقتران: $phoneReceiverPairingCode\nأدخل العنوان والرمز في تطبيق PS Link على التلفاز."
+            "استقبال Samsung عبر متصفح التلفاز\nالرابط: $phoneReceiverUrl\nرمز الاقتران: $phoneReceiverPairingCode\nافتح متصفح Internet في تلفاز Samsung وأدخل الرابط، ثم أدخل رمز الاقتران."
 
         val preferences = getSharedPreferences("pslink_tv", MODE_PRIVATE)
         binding.tvHostInput.setText(preferences.getString("host", ""))

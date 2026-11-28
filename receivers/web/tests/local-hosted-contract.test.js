@@ -16,6 +16,23 @@ const gradle = read("mobile/build.gradle.kts");
 const app = read("receivers/web/app.js");
 const html = read("receivers/web/index.html");
 
+const activity = read("mobile/src/main/java/com/pslink/mobile/TranslationActivity.kt");
+const translationLayout = read("mobile/src/main/res/layout/activity_translation.xml");
+
+assert.ok(activity.includes("PhoneReceiverServer.localWebReceiverUrl()"),
+  "The phone UI must display the browser receiver URL, including its /tv path");
+assert.ok(activity.includes("متصفح Internet في تلفاز Samsung"),
+  "The phone UI must tell users to open Samsung Internet");
+assert.ok(!activity.includes("أدخل العنوان والرمز في تطبيق PS Link على التلفاز"),
+  "The Samsung browser route must not instruct users to open a TV app");
+assert.ok(!activity.includes("استقبال Tizen / webOS من الهاتف"),
+  "The Samsung browser route must not be mislabeled as Tizen/webOS");
+assert.ok(translationLayout.includes("افتح رابط الهاتف في متصفح Samsung"),
+  "The initial screen-stream status must explain the Samsung browser flow");
+assert.ok(server.includes('"http://$it:${PsLinkProtocol.PORT}/tv"'),
+  "The displayed browser URL must point to the phone-hosted /tv route");
+
+
 for (const route of [
   'get("/tv")',
   'get("/tv/")',
