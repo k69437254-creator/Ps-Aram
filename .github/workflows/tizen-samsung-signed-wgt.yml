@@ -1,0 +1,82 @@
+name: PS-Link Samsung TV signed WGT
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tizen-samsung-signed-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-samsung-signed-wgt:
+    name: Build WGT with Samsung-issued TV Certificate Profile
+    runs-on: ubuntu-22.04
+    timeout-minutes: 100
+    env:
+      TIZEN_SIGNING_MODE: samsung
+      TIZEN_SAMSUNG_PROFILE_NAME: PSLinkSamsungTV
+      TIZEN_SAMSUNG_PRIVILEGE: Public
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Check Samsung signing secrets
+        shell: bash
+        env:
+          TIZEN_SAMSUNG_AUTHOR_P12_B64: ${{ secrets.TIZEN_SAMSUNG_AUTHOR_P12_B64 }}
+          TIZEN_SAMSUNG_DISTRIBUTOR_P12_B64: ${{ secrets.TIZEN_SAMSUNG_DISTRIBUTOR_P12_B64 }}
+          TIZEN_SAMSUNG_AUTHOR_PASSWORD: ${{ secrets.TIZEN_SAMSUNG_AUTHOR_PASSWORD }}
+          TIZEN_SAMSUNG_DISTRIBUTOR_PASSWORD: ${{ secrets.TIZEN_SAMSUNG_DISTRIBUTOR_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in \
+            TIZEN_SAMSUNG_AUTHOR_P12_B64 \
+            TIZEN_SAMSUNG_DISTRIBUTOR_P12_B64 \
+            TIZEN_SAMSUNG_AUTHOR_PASSWORD \
+            TIZEN_SAMSUNG_DISTRIBUTOR_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "Missing required repository Actions secret: $name" >&2
+              exit 1
+            fi
+          done
+
+      - name: Install host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            curl unzip zip python3 rsync openssl \
+            libasound2 libfontconfig1 libglib2.0-0 libnss3 \
+            libx11-6 libx11-xcb1 libxext6 libxrender1 libxtst6 libxi6
+
+      - name: Build WGT with Samsung-issued Certificate Profile
+        env:
+          TIZEN_SDK_PATH: ${{ runner.temp }}/pslink-tizen-sdk
+          TIZEN_SAMSUNG_AUTHOR_P12_B64: ${{ secrets.TIZEN_SAMSUNG_AUTHOR_P12_B64 }}
+          TIZEN_SAMSUNG_DISTRIBUTOR_P12_B64: ${{ secrets.TIZEN_SAMSUNG_DISTRIBUTOR_P12_B64 }}
+          TIZEN_SAMSUNG_AUTHOR_PASSWORD: ${{ secrets.TIZEN_SAMSUNG_AUTHOR_PASSWORD }}
+          TIZEN_SAMSUNG_DISTRIBUTOR_PASSWORD: ${{ secrets.TIZEN_SAMSUNG_DISTRIBUTOR_PASSWORD }}
+        run: bash scripts/build_tizen_wgt.sh
+
+      - name: Upload Samsung-profile-signed WGT and manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: PS-Link-Tizen-TV-WGT-Samsung-signed-candidate
+          path: |
+            ${{ runner.temp }}/pslink-tizen-wgt/output/PS-Link-Tizen-TV-samsung-signed.wgt
+            ${{ runner.temp }}/pslink-tizen-wgt/output/manifest.json
+          if-no-files-found: error
+          retention-days: 14

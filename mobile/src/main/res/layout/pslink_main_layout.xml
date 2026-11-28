@@ -30,7 +30,7 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:fontFamily="sans-serif-medium"
-                    android:text="PS LINK"
+                    android:text="PS MOBILE"
                     android:textColor="@color/pslink_text"
                     android:textSize="20sp"
                     android:letterSpacing="0.12" />

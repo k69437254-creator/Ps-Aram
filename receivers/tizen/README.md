@@ -39,13 +39,12 @@ caption text is shown in the regular subtitle panel instead.
 The receiver does not currently establish calibrated game-specific geometry
 or guarantee frame-accurate caption synchronization with the video.
 
-## Remaining integration and device validation
+## WGT signing and device validation
 
-- WGT packaging and signing.
-- Installation and launch validation on supported Samsung Tizen TVs.
-- Physical-device validation of pairing, reconnection, HLS video and audio,
-  subtitle delivery, spatial caption placement, remote navigation and
-  long-session stability.
+- The normal CI WGT uses SDK default developer certificates and is development-only, not a Samsung-device deployment package.
+- A separate opt-in workflow builds with a Samsung-issued Certificate Profile after its author/distributor certificates and target DUID are configured. See [SAMSUNG_SIGNING.md](SAMSUNG_SIGNING.md).
+- Installation and launch validation on supported Samsung Tizen TVs remains required.
+- Physical-device validation of pairing, reconnection, HLS video and audio, subtitle delivery, spatial caption placement, remote navigation and long-session stability is still required.
 
 Source-level checks and simulated tests do not prove that a signed application
 works on physical television hardware. A valid Samsung certificate profile

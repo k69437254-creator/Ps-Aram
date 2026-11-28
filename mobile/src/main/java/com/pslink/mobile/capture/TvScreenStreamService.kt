@@ -262,7 +262,7 @@ class TvScreenStreamService : Service() {
 
             val browserUrl = PhoneReceiverServer.localWebReceiverUrl()
             val browserHint = browserUrl?.let {
-                " افتح متصفح Samsung وأدخل: $it"
+                " افتح متصفح التلفاز أو Microsoft Edge على Xbox وأدخل: $it"
             } ?: "تعذر تحديد عنوان IP المحلي للهاتف."
             report("بث الشاشة يعمل الآن بدقة ${streamWidth}×${streamHeight} عبر H.264.$browserHint")
         } catch (error: Exception) {

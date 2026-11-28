@@ -19,7 +19,7 @@
     <application
         android:allowBackup="false"
         android:icon="@drawable/pslink_launcher_art"
-        android:label="@string/app_name"
+        android:label="PS Mobile"
         android:isGame="true"
         android:roundIcon="@drawable/pslink_launcher_art"
         android:supportsRtl="true"
@@ -59,6 +59,10 @@
         <activity
             android:name="com.metallic.chiaki.main.MainActivity"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize"
+            android:exported="false" />
+
+        <activity
+            android:name="com.pslink.mobile.PlatformHubActivity"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

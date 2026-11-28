@@ -9,6 +9,7 @@ on:
       - 'scripts/validate_tizen_wgt.py'
       - 'scripts/validate_platform_resources.py'
       - '.github/workflows/tizen-receiver-ci.yml'
+      - '.github/workflows/tizen-samsung-signed-wgt.yml'
   pull_request:
     paths:
       - 'receivers/tizen/**'
@@ -17,6 +18,7 @@ on:
       - 'scripts/validate_tizen_wgt.py'
       - 'scripts/validate_platform_resources.py'
       - '.github/workflows/tizen-receiver-ci.yml'
+      - '.github/workflows/tizen-samsung-signed-wgt.yml'
   workflow_dispatch:
 
 permissions:
@@ -28,7 +30,7 @@ concurrency:
 
 jobs:
   build-tizen-wgt:
-    name: Build and validate Samsung Tizen WGT (emulator-only signing)
+    name: Build and validate Tizen TV WGT (SDK default signing; not device-deployable)
     runs-on: ubuntu-22.04
     timeout-minutes: 90
     steps:
@@ -59,12 +61,12 @@ jobs:
           TIZEN_SDK_PATH: ${{ runner.temp }}/pslink-tizen-sdk
         run: bash scripts/build_tizen_wgt.sh
 
-      - name: Upload emulator-only WGT and manifest
+      - name: Upload development WGT and manifest (not device-deployable)
         uses: actions/upload-artifact@v4
         with:
-          name: PS-Link-Tizen-TV-WGT-emulator-only
+          name: PS-Link-Tizen-TV-WGT-development-only
           path: |
-            ${{ runner.temp }}/pslink-tizen-wgt/output/PS-Link-Tizen-TV-emulator-only.wgt
+            ${{ runner.temp }}/pslink-tizen-wgt/output/PS-Link-Tizen-TV-development-default-signed-not-device-deployable.wgt
             ${{ runner.temp }}/pslink-tizen-wgt/output/manifest.json
           if-no-files-found: error
           retention-days: 14
