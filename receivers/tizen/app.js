@@ -109,7 +109,7 @@
       if (typeof line === "string") return line;
       if (!line || typeof line !== "object") return "";
       return String(line.text || line.translation || line.source || "");
-    }).filter(Boolean).join("\\n");
+    }).filter(Boolean).join("\n");
   }
 
   function disconnect() {
@@ -187,7 +187,7 @@
       keyCode === 27 ||
       keyCode === 10009;
 
-    if (isBack) {
+    if (isBack && receiver) {
       event.preventDefault();
       disconnect();
     }

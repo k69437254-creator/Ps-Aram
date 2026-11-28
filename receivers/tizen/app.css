@@ -104,6 +104,7 @@ button.secondary {
   color: #fff;
 }
 .captions {
+  white-space: pre-line;
   font-size: 25px;
   line-height: 1.5;
   text-align: center;

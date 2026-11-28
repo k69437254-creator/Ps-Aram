@@ -91,9 +91,11 @@
         "pslink-media-buffering",
         { detail: { active: true } }
       ));
-api.setDisplayRect(0, 0,
-        Math.max(1, root.innerWidth || 1920),
-        Math.max(1, root.innerHeight || 1080));
+var screenWidth = root.screen && root.screen.width;
+      var screenHeight = root.screen && root.screen.height;
+      api.setDisplayRect(0, 0,
+        Math.max(1, screenWidth || root.innerWidth || 1920),
+        Math.max(1, screenHeight || root.innerHeight || 1080));
 
       if (typeof api.setDisplayMethod === "function") {
         api.setDisplayMethod("PLAYER_DISPLAY_MODE_LETTER_BOX");

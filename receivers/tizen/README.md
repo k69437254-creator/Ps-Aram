@@ -2,21 +2,35 @@
 
 ## Implemented receiver features
 
-- PS Link v2 WebSocket pairing with a six-digit pairing code.
+- PS Link v2 WebSocket pairing using the receiver IP address and a six-digit pairing code.
 - Shared PS Link transport client.
-- Arabic subtitle and caption text rendering.
-- Samsung AVPlay adapter for HLS stream URLs received from the paired phone.
+- Arabic subtitle and caption rendering.
+- Samsung AVPlay integration for HLS playlist URLs received from the paired phone.
 - Playback controls and playback-state feedback.
 - Handling for WebSocket disconnection, AVPlay errors, buffering and stream completion.
 - Samsung TV remote navigation using directional keys and Enter.
-- Samsung Back key handling in the application.
-- Spatial caption positioning when incoming caption lines provide normalized
-  coordinates.
+- Samsung Back key handling without disconnecting an idle receiver.
+- Spatial caption positioning when incoming caption lines provide normalized coordinates.
 
-## Video and caption behavior
+Automatic device discovery is not implemented. The receiver currently relies on
+manual connection and pairing.
 
-The receiver accepts a protocol v2 `stream_url` message and passes its URL
-to Samsung AVPlay. Raw media packets are not decoded by this web receiver.
+## Video, audio and HLS
+
+The Android phone application contains the HLS publisher. It packages H.264
+video and AAC-LC audio into MPEG-TS segments and publishes an HLS playlist.
+The Tizen receiver obtains the playlist URL through the PS Link pairing
+session and passes it to Samsung AVPlay.
+
+The phone-side implementation includes an AAC-LC ADTS framing path and
+transport-stream signaling. Automated tests cover transport-stream structure,
+AAC signaling and framing. These tests do not establish perceptual audio
+quality, successful playback on every TV model, or verified audio/video
+synchronization on physical Samsung hardware.
+
+The receiver does not decode raw media packets itself.
+
+## Captions
 
 Spatial captions are mapped onto the available video content rectangle using
 normalized line coordinates. If spatial rendering is unavailable or invalid,
@@ -25,20 +39,14 @@ caption text is shown in the regular subtitle panel instead.
 The receiver does not currently establish calibrated game-specific geometry
 or guarantee frame-accurate caption synchronization with the video.
 
-## Media limitations
-
-The current phone HLS stream provides H.264 video only. Complete captured
-game audio and verified audio/video synchronization are not established.
-
 ## Remaining integration and device validation
 
-The phone-side HLS publisher remains a separate integration requirement.
-Automatic device discovery is not implemented.
+- WGT packaging and signing.
+- Installation and launch validation on supported Samsung Tizen TVs.
+- Physical-device validation of pairing, reconnection, HLS video and audio,
+  subtitle delivery, spatial caption placement, remote navigation and
+  long-session stability.
 
-WGT packaging, signing, installation and physical Samsung TV testing remain
-separate validation tasks. Source-level checks and simulated tests do not
-prove that a signed application works on physical television hardware.
-
-Validate pairing, reconnection, subtitle delivery, spatial caption placement,
-HLS playback, remote navigation and long-session stability on supported
-Samsung Tizen devices.
+Source-level checks and simulated tests do not prove that a signed application
+works on physical television hardware. A valid Samsung certificate profile
+and the appropriate signing setup are required for installable packages.

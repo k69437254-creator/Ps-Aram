@@ -46,6 +46,7 @@ const window = {
   webapis: { avplay },
   innerWidth: 1920,
   innerHeight: 1080,
+  screen: { width: 3840, height: 2160 },
   dispatchEvent(event) { events.push(event); }
 };
 class CustomEvent {
@@ -69,7 +70,7 @@ player.start("http://phone.local/hls/index.m3u8");
 assert.deepEqual(calls.filter(([name]) =>
   ["open", "rect", "display"].includes(name)), [
   ["open", "http://phone.local/hls/index.m3u8"],
-  ["rect", 0, 0, 1920, 1080],
+  ["rect", 0, 0, 3840, 2160],
   ["display", "PLAYER_DISPLAY_MODE_LETTER_BOX"]
 ]);
 assert.equal(typeof prepareSuccess, "function");
@@ -209,12 +210,24 @@ function submitAppPairing() {
   return appReceivers[appReceivers.length - 1];
 }
 
+let idleBackPrevented = false;
+appWindowEvents.keydown({
+  key: "Back",
+  keyCode: 10009,
+  preventDefault() { idleBackPrevented = true; }
+});
+assert.equal(idleBackPrevented, false);
+
 const firstAppReceiver = submitAppPairing();
 assert(firstAppReceiver);
 firstAppReceiver.options.onReady(true);
 
 const testStreamUrl = "http://192.168.1.20:8765/hls/test-token/index.m3u8";
 firstAppReceiver.options.onStreamUrl({ url: testStreamUrl });
+firstAppReceiver.options.onCaptions({
+  lines: ["السطر الأول", "السطر الثاني"]
+});
+assert.equal(appNodes.captions.textContent, "السطر الأول\nالسطر الثاني");
 
 assert.equal(appPlayer.starts[appPlayer.starts.length - 1], testStreamUrl);
 assert.equal(appClasses.has("is-playing"), true);
