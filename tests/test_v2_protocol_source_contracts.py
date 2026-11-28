@@ -138,10 +138,17 @@ class V2ProtocolSourceContracts(unittest.TestCase):
         phone = (
             ROOT / "mobile/src/main/java/com/pslink/mobile/capture/PhoneReceiverServer.kt"
         ).read_text(encoding="utf-8")
+        # The phone server centralizes LAN and configured-origin checks in
+        # isOriginAllowed(); every HTTP/WebSocket route must use that policy.
         self.assertGreaterEqual(
-            phone.count('originAllowlist.allows(call.request.headers["Origin"])'),
+            phone.count('isOriginAllowed(call.request.headers["Origin"])'),
             5,
         )
+        self.assertIn("private fun isOriginAllowed(origin: String?): Boolean", phone)
+        self.assertIn("originAllowlist.allows(origin)", phone)
+        self.assertIn("(origin != null && origin == localReceiverOrigin)", phone)
+        self.assertIn("private val localReceiverOrigin: String?", phone)
+        self.assertIn("get() = localIpv4Address()?.let {", phone)
         self.assertGreaterEqual(phone.count("pairingAttempts.isAllowed(pairingSource"), 3)
         self.assertIn(
             "private val sessions = ConcurrentHashMap<DefaultWebSocketServerSession, ActivePhoneSession>()",
@@ -155,7 +162,22 @@ class V2ProtocolSourceContracts(unittest.TestCase):
         self.assertNotIn("sessions.size >= MAX_SESSIONS", phone)
         self.assertIn('message.optString("sessionId", "") == authenticatedSessionId', phone)
         self.assertIn('.put("sessionId", authenticatedSessionId)', phone)
-        self.assertIn("streamUrlMessage(sessionId)", phone)
+        # A TV browser session must receive a stream URL using the same
+        # authenticated session and the phone-local-origin preference.
+        self.assertIn(
+            "sendStreamUrl(this, authenticatedSessionId, activeSession.localWebReceiver)",
+            phone,
+        )
+        self.assertIn(
+            "streamUrlMessage(activeSession.sessionId, activeSession.localWebReceiver)",
+            phone,
+        )
+        self.assertIn(
+            "streamUrlMessage(sessionId, preferLocalOrigin)",
+            phone,
+        )
+        self.assertIn("val base = if (preferLocalOrigin)", phone)
+        self.assertIn("configuredPublicBaseUrl ?: localBase", phone)
 
     def test_hls_cors_and_receiver_transport_limits_are_explicit(self):
         phone = (
