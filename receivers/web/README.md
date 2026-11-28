@@ -1,33 +1,44 @@
-# Browser TV receiver core
+# PS Link browser TV receiver
 
-`pslink-client.js` implements the PS Link v2 WebSocket handshake,
-six-digit pairing-code normalization, subtitle delivery and acknowledgement,
-caption delivery, media configuration, and validation of the existing
-28-byte PSLM binary packet header.
+This directory contains the browser receiver UI, PS Link v2 WebSocket client,
+HLS.js 1.5.13 media adapter, and TV-browser controls.
 
-It is intended as a shared transport component for Tizen and webOS web apps.
+## Samsung TV end-user path
 
-It is not a complete TV application and does not decode or render compressed
-video or PCM audio. Each platform still requires its own native media adapter,
-application manifest/package, remote-control UI, lifecycle handling, and
-physical-device validation.
+The PS Link Android phone app bundles these files as generated Android assets
+and serves them locally at `http://<phone-ip>:8765/tv` while screen streaming
+is active. The page uses the same phone origin for its WebSocket and HLS media
+requests. This avoids HTTPS mixed-content restrictions and removes the need
+for public hosting, a TLS reverse proxy, WGT installation, or a Samsung
+certificate on the user's TV.
 
-## API
+Phone and TV must be on the same trusted local network. The phone's six-digit
+pairing code is still required. The phone server's port 8765 must not be
+exposed to the public Internet.
 
-```javascript
-var receiver = new PSLinkReceiver({
-  onStatus: function (text) {},
-  onReady: function (ready) {},
-  onSubtitle: function (subtitle) {},
-  onCaptions: function (captions) {},
-  onMediaPacket: function (packet) {},
-  onError: function (error) {}
-});
+## Implementation
 
-receiver.connect("192.168.1.20", "123456");
-receiver.configureMedia(1920, 1080, 0, 60);
-receiver.disconnect();
+- `app.js`: pairing UI, connection lifecycle, subtitles and spatial captions.
+- `pslink-client.js`: PS Link v2 WebSocket handshake, heartbeat, pairing and
+  stream URL validation.
+- `media-player.js`: HTML5 video playback with native-HLS and HLS.js paths.
+- `vendor/hls.min.js`: bundled HLS.js 1.5.13.
+- `../shared/pslink-spatial-captions.js`: spatial caption rendering.
+- `../shared/tv-remote.js`: directional/Enter remote navigation.
 
-The media packet payload is exposed as a "Uint8Array". The platform adapter
-must determine whether it can decode the configured codec and present audio
-and video using the supplied monotonic presentation timestamp.
+## Limitations and validation
+
+The web receiver uses browser HTML5 video; it does not access Samsung Tizen
+native APIs such as AVPlay. HLS playback depends on the model's browser media
+capabilities. Automated tests and a successful WebSocket pairing do not prove
+video/audio playback on a physical Samsung TV. Test the exact TV model and
+firmware before advertising it as fully supported.
+
+The standalone receiver source tests can be run from the repository root:
+
+```bash
+node receivers/web/tests/protocol.test.js
+node receivers/web/tests/receiver.test.js
+node receivers/web/tests/hls-integration.test.js
+node receivers/web/tests/local-hosted-contract.test.js
+```

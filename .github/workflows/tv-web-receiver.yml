@@ -9,12 +9,18 @@ on:
     paths:
       - 'receivers/web/**'
       - 'receivers/xbox-edge/**'
+      - 'mobile/build.gradle.kts'
+      - 'mobile/src/main/java/com/pslink/mobile/capture/PhoneReceiverServer.kt'
+      - 'mobile/src/main/java/com/pslink/mobile/capture/TvScreenStreamService.kt'
       - '.github/workflows/tv-web-receiver.yml'
 
   pull_request:
     paths:
       - 'receivers/web/**'
       - 'receivers/xbox-edge/**'
+      - 'mobile/build.gradle.kts'
+      - 'mobile/src/main/java/com/pslink/mobile/capture/PhoneReceiverServer.kt'
+      - 'mobile/src/main/java/com/pslink/mobile/capture/TvScreenStreamService.kt'
       - '.github/workflows/tv-web-receiver.yml'
 
   workflow_dispatch:
@@ -40,3 +46,6 @@ jobs:
 
       - name: Run HLS.js player adapter integration tests
         run: node receivers/web/tests/hls-integration.test.js
+
+      - name: Validate Samsung phone-hosted browser receiver contract
+        run: node receivers/web/tests/local-hosted-contract.test.js

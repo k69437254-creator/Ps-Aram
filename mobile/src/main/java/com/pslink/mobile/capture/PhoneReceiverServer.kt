@@ -65,8 +65,41 @@ private sealed class LimitedJsonBody {
 
 private data class ActivePhoneSession(
     val sessionId: String,
-    val slot: ConnectionSlotLimiter.Slot
+    val slot: ConnectionSlotLimiter.Slot,
+    val localWebReceiver: Boolean
 )
+
+private suspend fun ApplicationCall.respondWebReceiverAsset(
+    assets: Map<String, ByteArray>,
+    assetName: String,
+    mimeType: String,
+    injectBaseHref: Boolean = false
+) {
+    val bytes = assets[assetName]
+    if (bytes == null) {
+        respond(HttpStatusCode.NotFound)
+        return
+    }
+
+    val body = if (injectBaseHref) {
+        val html = String(bytes, Charsets.UTF_8)
+        val page = if (html.contains("<base", ignoreCase = true)) {
+            html
+        } else {
+            html.replaceFirst("<head>", "<head>\n<base href=\"/tv/\">")
+        }
+        if (!page.contains("<base href=\"/tv/\">")) {
+            respond(HttpStatusCode.InternalServerError)
+            return
+        }
+        page.toByteArray(Charsets.UTF_8)
+    } else {
+        bytes
+    }
+
+    response.headers.append(HttpHeaders.CacheControl, "no-store")
+    respondBytes(body, ContentType.parse(mimeType))
+}
 
 /**
  * Phone-side PS Link receiver endpoint for Tizen/webOS clients.
@@ -76,13 +109,30 @@ class PhoneReceiverServer(
     pairingCode: String,
     private val hlsDirectory: File,
     allowedOrigins: String = "",
-    publicBaseUrl: String = ""
+    publicBaseUrl: String = "",
+    private val webReceiverAssets: Map<String, ByteArray> = emptyMap()
 ) {
     private val normalizedCode = requireNotNull(PairingCode.normalize(pairingCode)) {
         "Phone receiver pairing code must contain exactly six digits"
     }
     private val pairingAttempts = PairingAttemptLimiter()
-    private val originAllowlist = OriginAllowlist(allowedOrigins)
+    // Resolve the phone's current LAN address when checked, not only when
+    // this server instance is constructed. Keep the initial address in the
+    // configured allowlist so an already-open TV page can finish its session
+    // after a DHCP address change.
+    private val localReceiverOrigin: String?
+        get() = localIpv4Address()?.let {
+            "http://$it:${PsLinkProtocol.PORT}"
+        }
+    private val originAllowlist = OriginAllowlist(
+        (allowedOrigins.split(',').map { it.trim() }.filter { it.isNotEmpty() } +
+            listOfNotNull(localReceiverOrigin)).distinct().joinToString(",")
+    )
+
+    private fun isOriginAllowed(origin: String?): Boolean {
+        return originAllowlist.allows(origin) ||
+            (origin != null && origin == localReceiverOrigin)
+    }
     private val configuredPublicBaseUrl = normalizePublicBaseUrl(publicBaseUrl)
     // Bearer token for HLS GET requests; the pairing code is never placed in media URLs.
     private val streamToken: String = run {
@@ -149,9 +199,43 @@ class PhoneReceiverServer(
                     timeoutMillis = SESSION_IDLE_TIMEOUT_MS
                 }
                 routing {
+                    // Phone-hosted Samsung/browser receiver. The page, WebSocket and HLS
+                    // share one local HTTP origin, avoiding mixed-content WSS requirements.
+                    get("/tv") {
+                        call.respondWebReceiverAsset(
+                            webReceiverAssets, "index.html", "text/html; charset=utf-8", true
+                        )
+                    }
+                    get("/tv/") {
+                        call.respondWebReceiverAsset(
+                            webReceiverAssets, "index.html", "text/html; charset=utf-8", true
+                        )
+                    }
+                    get("/tv/app.css") {
+                        call.respondWebReceiverAsset(webReceiverAssets, "app.css", "text/css; charset=utf-8")
+                    }
+                    get("/tv/app.js") {
+                        call.respondWebReceiverAsset(webReceiverAssets, "app.js", "application/javascript; charset=utf-8")
+                    }
+                    get("/tv/pslink-client.js") {
+                        call.respondWebReceiverAsset(webReceiverAssets, "pslink-client.js", "application/javascript; charset=utf-8")
+                    }
+                    get("/tv/media-player.js") {
+                        call.respondWebReceiverAsset(webReceiverAssets, "media-player.js", "application/javascript; charset=utf-8")
+                    }
+                    get("/tv/vendor/hls.min.js") {
+                        call.respondWebReceiverAsset(webReceiverAssets, "vendor/hls.min.js", "application/javascript; charset=utf-8")
+                    }
+                    get("/shared/pslink-spatial-captions.js") {
+                        call.respondWebReceiverAsset(webReceiverAssets, "shared/pslink-spatial-captions.js", "application/javascript; charset=utf-8")
+                    }
+                    get("/shared/tv-remote.js") {
+                        call.respondWebReceiverAsset(webReceiverAssets, "shared/tv-remote.js", "application/javascript; charset=utf-8")
+                    }
+
                     options("/hls/{token}/{name}") {
                         val origin = call.request.headers["Origin"]
-                        if (origin != null && !originAllowlist.allows(call.request.headers["Origin"])) {
+                        if (origin != null && !isOriginAllowed(call.request.headers["Origin"])) {
                             call.respond(HttpStatusCode.Forbidden)
                             return@options
                         }
@@ -164,7 +248,7 @@ class PhoneReceiverServer(
                     }
                     post("/receiver/roku/stream-url") {
                         val pairingSource = call.request.local.remoteHost
-                        if (!originAllowlist.allows(call.request.headers["Origin"])) {
+                        if (!isOriginAllowed(call.request.headers["Origin"])) {
                             pairingAttempts.recordFailure(pairingSource, monotonicMillis())
                             call.respond(HttpStatusCode.Forbidden)
                             return@post
@@ -216,7 +300,7 @@ class PhoneReceiverServer(
 
                     post("/receiver/roku/subtitle") {
                         val pairingSource = call.request.local.remoteHost
-                        if (!originAllowlist.allows(call.request.headers["Origin"])) {
+                        if (!isOriginAllowed(call.request.headers["Origin"])) {
                             pairingAttempts.recordFailure(pairingSource, monotonicMillis())
                             call.respond(HttpStatusCode.Forbidden)
                             return@post
@@ -289,7 +373,7 @@ class PhoneReceiverServer(
 
                     get("/hls/{token}/index.m3u8") {
                         val origin = call.request.headers["Origin"]
-                        if (!originAllowlist.allows(call.request.headers["Origin"])) {
+                        if (!isOriginAllowed(call.request.headers["Origin"])) {
                             call.respond(HttpStatusCode.Forbidden)
                             return@get
                         }
@@ -320,7 +404,7 @@ class PhoneReceiverServer(
                     }
                     get("/hls/{token}/{name}") {
                         val origin = call.request.headers["Origin"]
-                        if (!originAllowlist.allows(call.request.headers["Origin"])) {
+                        if (!isOriginAllowed(call.request.headers["Origin"])) {
                             call.respond(HttpStatusCode.Forbidden)
                             return@get
                         }
@@ -350,6 +434,8 @@ class PhoneReceiverServer(
                         }
                     }
                     webSocket(PsLinkProtocol.PATH) {
+                        val localWebReceiver = localReceiverOrigin != null &&
+                            call.request.headers["Origin"] == localReceiverOrigin
                         val pairingSource = call.request.local.remoteHost
                         val connectionJob = coroutineContext[Job]
                             ?: throw IllegalStateException("WebSocket connection has no Job")
@@ -376,7 +462,7 @@ class PhoneReceiverServer(
                             }
                             connectionSlot.close()
                         }
-                        if (!originAllowlist.allows(call.request.headers["Origin"])) {
+                        if (!isOriginAllowed(call.request.headers["Origin"])) {
                             reject("ORIGIN_NOT_ALLOWED", "مصدر اتصال الويب غير مصرح به")
                             return@webSocket
                         }
@@ -423,7 +509,8 @@ class PhoneReceiverServer(
                         }
                         val activeSession = ActivePhoneSession(
                             authenticatedSessionId,
-                            sessionSlot
+                            sessionSlot,
+                            localWebReceiver
                         )
                         try {
                             val registered = synchronized(sessionLock) {
@@ -443,7 +530,7 @@ class PhoneReceiverServer(
                                 .put("kind", PsLinkProtocol.KIND_READY)
                                 .put("sessionId", authenticatedSessionId)
                                 .toString()))
-                            if (streamAvailable.get()) sendStreamUrl(this, authenticatedSessionId)
+                            if (streamAvailable.get()) sendStreamUrl(this, authenticatedSessionId, activeSession.localWebReceiver)
                             for (frame in incoming) {
                                 when (frame) {
                                     is Frame.Close -> break
@@ -617,14 +704,18 @@ class PhoneReceiverServer(
         val scope = serverScope ?: return
         scope.launch {
             sessions.entries.toList().forEach { (session, activeSession) ->
-                val messageReady = streamUrlMessage(activeSession.sessionId) ?: return@forEach
+                val messageReady = streamUrlMessage(activeSession.sessionId, activeSession.localWebReceiver) ?: return@forEach
                 runCatching { session.send(Frame.Text(messageReady)) }
             }
         }
     }
 
-    private suspend fun sendStreamUrl(session: DefaultWebSocketServerSession, sessionId: String) {
-        val message = streamUrlMessage(sessionId) ?: return
+    private suspend fun sendStreamUrl(
+        session: DefaultWebSocketServerSession,
+        sessionId: String,
+        preferLocalOrigin: Boolean
+    ) {
+        val message = streamUrlMessage(sessionId, preferLocalOrigin) ?: return
         session.send(Frame.Text(message))
     }
 
@@ -683,10 +774,16 @@ class PhoneReceiverServer(
         return "https://$authority"
     }
 
-    private fun streamUrlMessage(sessionId: String? = null): String? {
-        val base = configuredPublicBaseUrl
-            ?: localIpv4Address()?.let { "http://$it:${PsLinkProtocol.PORT}" }
-            ?: return null
+    private fun streamUrlMessage(
+        sessionId: String? = null,
+        preferLocalOrigin: Boolean = false
+    ): String? {
+        val localBase = localIpv4Address()?.let { "http://$it:${PsLinkProtocol.PORT}" }
+        val base = if (preferLocalOrigin) {
+            localBase
+        } else {
+            configuredPublicBaseUrl ?: localBase
+        } ?: return null
         val message = JSONObject()
             .put("v", PsLinkProtocol.VERSION)
             .put("kind", "stream_url")
@@ -755,6 +852,10 @@ class PhoneReceiverServer(
         ): Boolean {
             return activeServer?.publishCaptions(lines, timestampNs) ?: false
         }
+
+        /** URL for the browser receiver served by the active phone streaming server. */
+        fun localWebReceiverUrl(): String? =
+            localIpv4Address()?.let { "http://$it:${PsLinkProtocol.PORT}/tv" }
 
         /** Prefer Wi-Fi IPv4; return null rather than advertising loopback. */
         fun localIpv4Address(): String? {

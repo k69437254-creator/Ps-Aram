@@ -223,7 +223,8 @@ class TvScreenStreamService : Service() {
                     phonePairingCode,
                     hlsDirectory,
                     BuildConfig.PSLINK_ALLOWED_ORIGINS,
-                    BuildConfig.PSLINK_PUBLIC_BASE_URL
+                    BuildConfig.PSLINK_PUBLIC_BASE_URL,
+                    webReceiverAssets = loadWebReceiverAssets()
                 )
                 phoneReceiverServer = receiver
                 val publisher = HlsTransportStreamPublisher(
@@ -259,10 +260,30 @@ class TvScreenStreamService : Service() {
                 start()
             }
 
-            report("بث الشاشة يعمل الآن بدقة ${streamWidth}×${streamHeight} عبر H.264.")
+            val browserUrl = PhoneReceiverServer.localWebReceiverUrl()
+            val browserHint = browserUrl?.let {
+                " افتح متصفح Samsung وأدخل: $it"
+            } ?: "تعذر تحديد عنوان IP المحلي للهاتف."
+            report("بث الشاشة يعمل الآن بدقة ${streamWidth}×${streamHeight} عبر H.264.$browserHint")
         } catch (error: Exception) {
             report("فشل بدء بث الشاشة: ${error.localizedMessage ?: "خطأ MediaProjection أو MediaCodec"}")
             stopStream()
+        }
+    }
+
+    private fun loadWebReceiverAssets(): Map<String, ByteArray> {
+        val assetPaths = linkedMapOf(
+            "index.html" to "pslink-tv/index.html",
+            "app.css" to "pslink-tv/app.css",
+            "app.js" to "pslink-tv/app.js",
+            "pslink-client.js" to "pslink-tv/pslink-client.js",
+            "media-player.js" to "pslink-tv/media-player.js",
+            "vendor/hls.min.js" to "pslink-tv/vendor/hls.min.js",
+            "shared/pslink-spatial-captions.js" to "pslink-tv/shared/pslink-spatial-captions.js",
+            "shared/tv-remote.js" to "pslink-tv/shared/tv-remote.js"
+        )
+        return assetPaths.mapValues { (_, assetPath) ->
+            assets.open(assetPath).use { it.readBytes() }
         }
     }
 

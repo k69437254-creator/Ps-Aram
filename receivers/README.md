@@ -11,11 +11,35 @@ Target matrix
 | Android TV | Native Android APK / MediaCodec | Native binary-media and subtitle receiver |
 | Google TV | Separate Android APK module | Native receiver module; device validation pending |
 | Fire TV | Separate Android APK module | Native receiver module; Fire OS validation pending |
-| Samsung Tizen | Tizen Web application / AVPlay | HLS video playback adapter; vendor package/device validation pending |
+| Samsung TV (end users) | Built-in Internet browser | Phone-hosted PS Link receiver over local Wi-Fi; no WGT installation |
+| Samsung Tizen WGT | Tizen Web application / AVPlay | Development/test artifact; Samsung signing and device validation pending |
 | LG webOS | webOS application / HTML media | HLS playback adapter; vendor package/device validation pending |
 | Roku | SceneGraph / BrightScript | HLS video and subtitle prototype; audio/device validation pending |
 | Web browser | Browser application | WebSocket, HLS and binary media client |
 | Xbox Edge | Browser receiver | Edge-compatible web receiver; not a native Xbox application |
+
+## Samsung TV end-user setup (no WGT installation)
+
+The normal Samsung user path is the TV's built-in Internet browser. The Android
+phone serves the receiver page and HLS stream locally; no public website,
+Samsung account, certificate, USB package, or companion installer is required.
+
+1. Connect the phone and Samsung TV to the same trusted Wi-Fi network.
+2. Start PS Link screen streaming on the phone and approve Android screen capture.
+3. The phone displays a local receiver address such as
+   `http://192.168.1.20:8765/tv`.
+4. Open the Samsung TV Internet browser and enter that address.
+5. Enter the six-digit pairing code shown by PS Link on the phone.
+
+The page, WebSocket and HLS media use the same local HTTP origin. Port 8765
+must remain reachable only on a trusted local network and must not be exposed
+to the public Internet. The Tizen WGT remains a separate developer/test target;
+it is not the end-user download for the Telegram channel.
+
+For separately hosted HTTPS browser deployments, build Android apps with
+`-Ppslink.allowedOrigins=https://receiver.example`; unconfigured external
+Origins are rejected. Such deployments also need a trusted TLS reverse proxy
+for WSS and HLS. The phone-hosted Samsung route does not need that proxy.
 
 Existing transport contract
 
@@ -55,11 +79,14 @@ physical devices before declaring any target fully supported.
 Do not advertise a platform as fully supported until its application builds
 and its complete media path passes device testing.
 
-For browser deployments, build Android apps with
-`-Ppslink.allowedOrigins=https://receiver.example`; the exact Origin allowlist
-is empty by default and rejects requests carrying an unconfigured Origin.
-Native clients that omit Origin remain accepted. Local `ws://` and `http://`
-paths remain unencrypted and must not be exposed outside a trusted LAN.
+The phone-hosted Samsung browser page uses the exact local HTTP origin
+that the phone adds to its Origin allowlist automatically. Native clients that
+omit Origin remain accepted. Local `ws://` and `http://` paths are unencrypted
+and must not be exposed outside a trusted LAN.
+
+For separately hosted browser pages, build Android apps with
+`-Ppslink.allowedOrigins=https://receiver.example`; external Origins not
+explicitly configured are rejected.
 
 A TLS reverse proxy must forward `/subtitle` and `/hls/*` to the phone server
 without dropping WebSocket upgrade headers. Point web clients to

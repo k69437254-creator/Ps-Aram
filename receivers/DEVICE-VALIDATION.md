@@ -79,7 +79,20 @@ current GitHub Actions run IDs. Automated checks are not device evidence.
 - [ ] Remote-control navigation works.
 - [ ] Long-session stability is checked.
 
-### Samsung Tizen
+### Samsung TV Internet Browser (end-user route)
+
+- [ ] Start the phone HLS stream and confirm the phone displays its `/tv` URL.
+- [ ] Open that local URL in the Samsung TV Internet browser.
+- [ ] Confirm local WebSocket pairing succeeds with the six-digit code.
+- [ ] Confirm HLS playlist and segment requests succeed from the TV.
+- [ ] Verify H.264 video and AAC audio separately.
+- [ ] Verify subtitles, captions, remote navigation and reconnect behavior.
+- [ ] Record exact TV model, firmware, browser version and network topology.
+
+This route has not been physically tested unless a completed test record is
+attached. Do not infer device support from source-level or Node tests.
+
+### Samsung Tizen WGT (developer/test route)
 
 - [ ] WGT package is built and signed.
 - [ ] Application installs and launches on the tested TV.

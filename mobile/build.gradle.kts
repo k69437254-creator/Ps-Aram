@@ -12,6 +12,26 @@ val escapedOrigins = configuredOrigins.replace("\\", "\\\\").replace("\"", "\\\"
 val configuredPublicBaseUrl = providers.gradleProperty("pslink.publicBaseUrl").orElse("").get()
 val escapedPublicBaseUrl = configuredPublicBaseUrl.replace("\\", "\\\\").replace("\"", "\\\"")
 
+// PSLINK_SAMSUNG_BROWSER_RECEIVER_ASSETS_V1
+// Keep the phone-hosted TV browser page in sync with the canonical receiver sources.
+val pslinkTvReceiverAssets = layout.buildDirectory.dir("generated/pslinkTvReceiverAssets")
+val syncPsLinkTvReceiverAssets = tasks.register<org.gradle.api.tasks.Sync>("syncPsLinkTvReceiverAssets") {
+    from("../receivers/web") {
+        include("index.html", "app.css", "app.js", "pslink-client.js", "media-player.js")
+        into("pslink-tv")
+    }
+    from("../receivers/web/vendor") {
+        include("hls.min.js")
+        into("pslink-tv/vendor")
+    }
+    from("../receivers/shared") {
+        include("pslink-spatial-captions.js", "tv-remote.js")
+        into("pslink-tv/shared")
+    }
+    into(pslinkTvReceiverAssets)
+}
+
+
 android {
     namespace = "com.metallic.chiaki" // Keep upstream R/package references stable.
     compileSdk = 35
@@ -58,6 +78,7 @@ android {
     sourceSets.getByName("main") {
         java.srcDir(chiakiAndroidApp.dir("src/main/java"))
         res.srcDir(chiakiAndroidApp.dir("src/main/res"))
+        assets.srcDir(pslinkTvReceiverAssets)
         manifest.srcFile("src/main/AndroidManifest.xml")
     }
 
@@ -86,6 +107,13 @@ android {
                 "proguard-rules.pro"
             )
         }
+    }
+}
+
+// Ensure generated browser assets exist before Android merges the asset source set.
+tasks.configureEach {
+    if (name.startsWith("merge") && name.endsWith("Assets")) {
+        dependsOn(syncPsLinkTvReceiverAssets)
     }
 }
 

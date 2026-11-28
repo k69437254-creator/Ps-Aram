@@ -13,6 +13,20 @@
   var mediaPlayer = new window.PSLinkMediaPlayer();
   var streamUrlReceived = false;
 
+  // When the phone serves this page at http://<phone-ip>:8765/tv,
+  // the page origin already identifies the phone. Do not make TV users type it.
+  var hostInput = document.getElementById("host");
+  if (hostInput && window.location &&
+      window.location.protocol === "http:" &&
+      window.location.port === "8765" &&
+      window.location.pathname.indexOf("/tv") === 0 &&
+      window.location.hostname) {
+    hostInput.value = window.location.hostname;
+    hostInput.readOnly = true;
+    var hostLabel = document.querySelector('label[for="host"]');
+    if (hostLabel) hostLabel.textContent = "عنوان الهاتف (تم اكتشافه تلقائيًا)";
+  }
+
   function status(message, state) {
     statusNode.textContent = message;
     statusNode.setAttribute("data-state", state || "info");
