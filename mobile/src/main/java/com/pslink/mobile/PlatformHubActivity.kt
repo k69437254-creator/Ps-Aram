@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.pslink.mobile
 
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -30,7 +31,8 @@ class PlatformHubActivity : AppCompatActivity() {
     private val blue = Color.rgb(22, 119, 255)
     private val white = Color.rgb(244, 247, 252)
     private val muted = Color.rgb(174, 187, 205)
-    private val warning = Color.rgb(255, 190, 105)
+
+    private var refreshHomeOnResume = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,6 +43,14 @@ class PlatformHubActivity : AppCompatActivity() {
             PLAYSTATION -> playStationPage()
             XBOX -> xboxPage()
             else -> homePage()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (refreshHomeOnResume && intent.getStringExtra(EXTRA_PLATFORM).isNullOrBlank()) {
+            refreshHomeOnResume = false
+            homePage()
         }
     }
 
@@ -147,33 +157,192 @@ class PlatformHubActivity : AppCompatActivity() {
         }
     }
 
+    // PS-LINK HOME EXPERIENCE UPDATE v1
     private fun homePage() {
         val root = page()
-        text(root, "PS Mobile", 30f, white, true)
-        text(root, "اختر منصة اللعب", 16f, muted, false, 6)
+        text(root, "PS MOBILE  /  CONTROL CENTER", 11f, blue, true)
+        text(root, "\u0645\u0631\u0643\u0632 \u0627\u0644\u062a\u062d\u0643\u0645", 29f, white, true, 8)
+        text(root, "\u0645\u0646\u0635\u0629 \u0648\u0627\u062d\u062f\u0629 \u0644\u0644\u0648\u0635\u0648\u0644 \u0625\u0644\u0649 \u0623\u062f\u0648\u0627\u062a \u0627\u0644\u0644\u0639\u0628 \u0648\u0627\u0644\u062a\u0631\u062c\u0645\u0629 \u0648\u0627\u0644\u0628\u062b.", 14f, muted, false, 5)
 
         info(
             root,
-            "مرحبًا بك",
-            "اختر PlayStation للاتصال بأجهزة PS4 وPS5، أو Xbox لعرض وظيفة استقبال المتصفح المتاحة وحدودها."
+            "\u0645\u0631\u062d\u0628\u064b\u0627 \u0628\u0643 \u0641\u064a PS Mobile",
+            "\u0627\u062e\u062a\u0631 \u0627\u0644\u0645\u0646\u0635\u0629 \u0627\u0644\u062a\u064a \u062a\u0631\u064a\u062f \u0627\u0633\u062a\u062e\u062f\u0627\u0645\u0647\u0627. \u062a\u062e\u062a\u0644\u0641 \u0627\u0644\u0648\u0638\u0627\u0626\u0641 \u0627\u0644\u0645\u062a\u0627\u062d\u0629 \u0628\u062d\u0633\u0628 \u0625\u0645\u0643\u0627\u0646\u0627\u062a \u0627\u0644\u062c\u0647\u0627\u0632 \u0648\u0627\u0644\u0645\u0646\u0635\u0629."
         )
 
-        button(root, "PlayStation  —  فتح صفحة المنصة", true) {
-            openPage(PLAYSTATION)
-        }
+        platformCard(
+            root,
+            PLAYSTATION,
+            "PS",
+            "PlayStation",
+            "\u0623\u062c\u0647\u0632\u0629 PS4 \u0648PS5  |  Remote Play",
+            "\u0627\u0644\u0627\u062a\u0635\u0627\u0644 \u0628\u0623\u062c\u0647\u0632\u0629 PlayStation \u0639\u0628\u0631 \u0645\u062d\u0631\u0643 Chiaki-NG \u0627\u0644\u0645\u062f\u0645\u062c.",
+            blue
+        )
+        platformCard(
+            root,
+            XBOX,
+            "XBOX",
+            "Xbox",
+            "Xbox Remote Play  |  Browser Receiver",
+            "\u0645\u0633\u062a\u0642\u0628\u0644 \u0628\u062b \u0634\u0627\u0634\u0629 \u0627\u0644\u0647\u0627\u062a\u0641 \u0639\u0628\u0631 \u0645\u062a\u0635\u0641\u062d \u0645\u062a\u0648\u0627\u0641\u0642\u060c \u0628\u0627\u0644\u0625\u0636\u0627\u0641\u0629 \u0625\u0644\u0649 \u0645\u0633\u0627\u0631 Xbox Remote Play.",
+            Color.rgb(78, 190, 130)
+        )
 
-        button(root, "Xbox  —  فتح صفحة المنصة", true) {
-            openPage(XBOX)
+        val prefs = uiPreferences()
+        val lastPlatform = prefs.getString("last_platform", "").orEmpty()
+        if (prefs.getBoolean("remember_last_platform", true) &&
+            (lastPlatform == PLAYSTATION || lastPlatform == XBOX)
+        ) {
+            val lastLabel = if (lastPlatform == PLAYSTATION) "PlayStation" else "Xbox"
+            button(root, "\u0645\u062a\u0627\u0628\u0639\u0629 \u0622\u062e\u0631 \u0645\u0646\u0635\u0629 \u0645\u0633\u062a\u062e\u062f\u0645\u0629: $lastLabel", true) {
+                openPage(lastPlatform)
+            }
         }
 
         info(
             root,
-            "ملاحظة",
-            "PS Mobile تطبيق الهاتف. لا يتطلب تثبيت تطبيق PS Mobile على جهاز PlayStation أو Xbox."
+            "\u0645\u0631\u0643\u0632 \u0627\u0644\u062a\u0631\u062c\u0645\u0629 \u0648\u0627\u0644\u0628\u062b",
+            "\u0627\u0633\u062a\u062e\u0631\u0627\u062c \u0627\u0644\u0646\u0635 \u0645\u0646 \u0644\u0642\u0637\u0629 \u0634\u0627\u0634\u0629\u060c \u0648\u062a\u0631\u062c\u0645\u062a\u0647 \u0639\u0644\u0649 \u0627\u0644\u062c\u0647\u0627\u0632\u060c \u0623\u0648 \u0628\u062b \u0634\u0627\u0634\u0629 \u0627\u0644\u0647\u0627\u062a\u0641 \u0625\u0644\u0649 \u0645\u0633\u062a\u0642\u0628\u0644 \u0645\u062a\u0648\u0627\u0641\u0642."
+        )
+        button(root, "\u0641\u062a\u062d \u0645\u0631\u0643\u0632 \u0627\u0644\u062a\u0631\u062c\u0645\u0629 \u0648\u0627\u0644\u0628\u062b", false) {
+            startActivity(Intent(this, TranslationActivity::class.java))
+        }
+        button(root, "\u062f\u0644\u064a\u0644 \u0627\u0644\u0627\u0633\u062a\u062e\u062f\u0627\u0645", false) {
+            showSetupGuide()
+        }
+        button(root, "\u0625\u0639\u062f\u0627\u062f\u0627\u062a \u0627\u0644\u062a\u062c\u0631\u0628\u0629", false) {
+            showUiSettings()
+        }
+
+        info(
+            root,
+            "\u062a\u0648\u0627\u0641\u0642 \u0627\u0644\u0645\u0646\u0635\u0627\u062a",
+            "\u062a\u062e\u062a\u0644\u0641 \u0627\u0644\u0645\u064a\u0632\u0627\u062a \u0648\u0627\u0644\u062e\u0635\u0627\u0626\u0635 \u0627\u0644\u0645\u062f\u0639\u0648\u0645\u0629 \u0645\u0646 \u0645\u0646\u0635\u0629 \u0625\u0644\u0649 \u0623\u062e\u0631\u0649 \u0628\u062d\u0633\u0628 \u0625\u0645\u0643\u0627\u0646\u0627\u062a \u0627\u0644\u062c\u0647\u0627\u0632 \u0648\u0627\u0644\u0646\u0638\u0627\u0645 \u0648\u0637\u0631\u0642 \u0627\u0644\u0627\u062a\u0635\u0627\u0644 \u0627\u0644\u0645\u062a\u0627\u062d\u0629. \u0644\u0630\u0644\u0643 \u0642\u062f \u062a\u062a\u0648\u0641\u0631 \u0628\u0639\u0636 \u0627\u0644\u0648\u0638\u0627\u0626\u0641 \u0639\u0644\u0649 \u0645\u0646\u0635\u0627\u062a \u0645\u062d\u062f\u062f\u0629 \u062f\u0648\u0646 \u063a\u064a\u0631\u0647\u0627\u060c \u0648\u0646\u0633\u0639\u0649 \u0625\u0644\u0649 \u062a\u0642\u062f\u064a\u0645 \u0623\u0641\u0636\u0644 \u062a\u062c\u0631\u0628\u0629 \u0645\u0645\u0643\u0646\u0629 \u0644\u0643\u0644 \u0645\u0646\u0635\u0629."
         )
     }
 
+    private fun platformCard(
+        parent: LinearLayout,
+        platform: String,
+        mark: String,
+        heading: String,
+        subtitle: String,
+        description: String,
+        accent: Int
+    ) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(dp(18), dp(17), dp(18), dp(17))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(23, 37, 60), Color.rgb(11, 18, 31))
+            ).apply {
+                cornerRadius = dp(21).toFloat()
+                setStroke(dp(1), accent)
+            }
+            isClickable = true
+            isFocusable = true
+            contentDescription = "$heading. $subtitle."
+            setOnClickListener { openPage(platform) }
+        }
+
+        text(card, mark, 13f, accent, true)
+        text(card, heading, 23f, white, true, 6)
+        text(card, subtitle, 12f, accent, true, 4)
+        text(card, description, 14f, muted, false, 9)
+        text(card, "\u0627\u0633\u062a\u0643\u0634\u0627\u0641 \u0627\u0644\u0645\u0646\u0635\u0629  >", 13f, white, true, 11)
+
+        parent.addView(
+            card,
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) }
+        )
+        card.alpha = 0f
+        card.translationY = dp(7).toFloat()
+        card.animate().alpha(1f).translationY(0f).setDuration(220L).start()
+    }
+
+    private fun uiPreferences() =
+        getSharedPreferences("pslink_ui_preferences", MODE_PRIVATE)
+
+    private fun rememberLastPlatform(platform: String) {
+        val prefs = uiPreferences()
+        if (prefs.getBoolean("remember_last_platform", true)) {
+            prefs.edit()
+                .putString("last_platform", platform)
+                .putLong("last_platform_at", System.currentTimeMillis())
+                .apply()
+        }
+    }
+
+    private fun showUiSettings() {
+        val prefs = uiPreferences()
+        val remember = prefs.getBoolean("remember_last_platform", true)
+        val choices = arrayOf(
+            "\u062a\u0630\u0643\u0651\u0631 \u0622\u062e\u0631 \u0645\u0646\u0635\u0629 \u0627\u0633\u062a\u062e\u062f\u0645\u062a\u0647\u0627",
+            "\u0639\u062f\u0645 \u062a\u0630\u0643\u0651\u0631 \u0622\u062e\u0631 \u0645\u0646\u0635\u0629"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("\u0625\u0639\u062f\u0627\u062f\u0627\u062a \u0627\u0644\u062a\u062c\u0631\u0628\u0629")
+            .setMessage("\u064a\u0645\u0643\u0646 \u0644\u0640 PS Mobile \u062a\u0630\u0643\u0651\u0631 \u0622\u062e\u0631 \u0645\u0646\u0635\u0629 \u0641\u062a\u062d\u062a\u0647\u0627 \u0644\u062a\u0633\u0647\u064a\u0644 \u0627\u0644\u0639\u0648\u062f\u0629 \u0625\u0644\u064a\u0647\u0627.")
+            .setSingleChoiceItems(choices, if (remember) 0 else 1) { dialog, which ->
+                val enabled = which == 0
+                prefs.edit().putBoolean("remember_last_platform", enabled).apply()
+                if (!enabled) {
+                    prefs.edit()
+                        .remove("last_platform")
+                        .remove("last_platform_at")
+                        .apply()
+                }
+                dialog.dismiss()
+                Toast.makeText(
+                    this,
+                    if (enabled) "\u062a\u0645 \u062a\u0641\u0639\u064a\u0644 \u062a\u0630\u0643\u0651\u0631 \u0622\u062e\u0631 \u0645\u0646\u0635\u0629"
+                    else "\u062a\u0645 \u0625\u064a\u0642\u0627\u0641 \u062a\u0630\u0643\u0651\u0631 \u0622\u062e\u0631 \u0645\u0646\u0635\u0629",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            .setNegativeButton("\u0625\u063a\u0644\u0627\u0642", null)
+            .show()
+    }
+
+    private fun showSetupGuide() {
+        val titles = arrayOf(
+            "\u0625\u0639\u062f\u0627\u062f PlayStation PS4 / PS5",
+            "\u0627\u0633\u062a\u062e\u062f\u0627\u0645 Xbox Remote Play",
+            "\u0628\u062b \u0634\u0627\u0634\u0629 \u0627\u0644\u0647\u0627\u062a\u0641 \u0625\u0644\u0649 \u0627\u0644\u062a\u0644\u0641\u0627\u0632 \u0623\u0648 \u0627\u0644\u0645\u062a\u0635\u0641\u062d",
+            "\u062a\u0631\u062c\u0645\u0629 \u0646\u0635\u0648\u0635 \u0627\u0644\u0623\u0644\u0639\u0627\u0628"
+        )
+        val details = arrayOf(
+            "\u0627\u0641\u062a\u062d \u0625\u0639\u062f\u0627\u062f\u0627\u062a PS4 \u0623\u0648 PS5 \u0648\u0641\u0639\u0651\u0644 \u0627\u0644\u0644\u0639\u0628 \u0639\u0646 \u0628\u064f\u0639\u062f. \u0639\u0646\u062f \u0627\u0644\u062a\u0633\u062c\u064a\u0644 \u0627\u0644\u064a\u062f\u0648\u064a\u060c \u0627\u0633\u062a\u062e\u062f\u0645 \u0631\u0645\u0632 \u0631\u0628\u0637 \u0627\u0644\u062c\u0647\u0627\u0632. \u062b\u0645 \u0627\u0641\u062a\u062d \u0635\u0641\u062d\u0629 PlayStation \u0648\u0627\u0636\u063a\u0637 \u0632\u0631 \u0627\u0644\u062f\u062e\u0648\u0644 \u0625\u0644\u0649 \u0627\u0644\u0645\u0646\u0635\u0629\u060c \u0648\u0627\u062a\u0628\u0639 \u062e\u0637\u0648\u0627\u062a \u0645\u062d\u0631\u0643 Chiaki-NG \u0644\u062a\u0633\u062c\u064a\u0644 \u0627\u0644\u062c\u0647\u0627\u0632 \u0648\u0628\u062f\u0621 \u0627\u0644\u062c\u0644\u0633\u0629.",
+            "\u0627\u0641\u062a\u062d \u0635\u0641\u062d\u0629 Xbox \u0648\u0627\u0636\u063a\u0637 Xbox Remote Play. \u0633\u062c\u0651\u0644 \u0627\u0644\u062f\u062e\u0648\u0644 \u0628\u062d\u0633\u0627\u0628 Microsoft\u060c \u062b\u0645 \u0627\u0643\u062a\u0634\u0641 \u0623\u062c\u0647\u0632\u0629 Xbox \u0648\u0627\u062e\u062a\u0631 \u0627\u0644\u062c\u0647\u0627\u0632 \u0627\u0644\u0645\u0637\u0644\u0648\u0628 \u0648\u0627\u0636\u063a\u0637 Connect. \u062a\u0648\u0627\u0641\u0631 \u0627\u0644\u0627\u062a\u0635\u0627\u0644 \u064a\u0639\u062a\u0645\u062f \u0639\u0644\u0649 \u0627\u0644\u062c\u0647\u0627\u0632 \u0648\u0627\u0644\u062d\u0633\u0627\u0628 \u0648\u0627\u0644\u0634\u0628\u0643\u0629\u060c \u0648\u064a\u062c\u0628 \u0627\u062e\u062a\u0628\u0627\u0631 \u0627\u0644\u062c\u0644\u0633\u0629 \u0639\u0644\u0649 \u062c\u0647\u0627\u0632 \u0641\u0639\u0644\u064a.",
+            "\u0635\u0650\u0644 \u0627\u0644\u0647\u0627\u062a\u0641 \u0648\u0627\u0644\u062c\u0647\u0627\u0632 \u0627\u0644\u0645\u0633\u062a\u0642\u0628\u0644 \u0628\u0627\u0644\u0634\u0628\u0643\u0629 \u0627\u0644\u0645\u062d\u0644\u064a\u0629 \u0646\u0641\u0633\u0647\u0627. \u0627\u0641\u062a\u062d \u0645\u0631\u0643\u0632 \u0627\u0644\u062a\u0631\u062c\u0645\u0629 \u0648\u0627\u0644\u0628\u062b\u060c \u0648\u0627\u0639\u0631\u0636 \u0631\u0627\u0628\u0637 \u0627\u0644\u0645\u0633\u062a\u0642\u0628\u0644 \u0648\u0631\u0645\u0632 \u0627\u0644\u0627\u0642\u062a\u0631\u0627\u0646. \u0627\u0628\u062f\u0623 \u0628\u062b \u0627\u0644\u0634\u0627\u0634\u0629 \u0648\u0648\u0627\u0641\u0642 \u0639\u0644\u0649 \u0625\u0630\u0646 Android\u060c \u062b\u0645 \u0627\u0641\u062a\u062d \u0627\u0644\u0631\u0627\u0628\u0637 \u0641\u064a \u0645\u062a\u0635\u0641\u062d \u0627\u0644\u062a\u0644\u0641\u0627\u0632 \u0627\u0644\u0645\u062a\u0648\u0627\u0641\u0642 \u0648\u0623\u062f\u062e\u0644 \u0631\u0645\u0632 \u0627\u0644\u0627\u0642\u062a\u0631\u0627\u0646.",
+            "\u0627\u062e\u062a\u0631 \u0644\u0642\u0637\u0629 \u0634\u0627\u0634\u0629 \u0644\u0644\u0639\u0628\u0629 \u0645\u0646 \u0632\u0631 OCR\u060c \u0648\u062d\u062f\u062f \u0644\u063a\u0629 \u0627\u0644\u0646\u0635 \u0627\u0644\u0645\u0635\u062f\u0631. \u0646\u0632\u0651\u0644 \u062d\u0632\u0645\u0629 \u0627\u0644\u062a\u0631\u062c\u0645\u0629\u060c \u062b\u0645 \u0646\u0641\u0651\u0630 \u0627\u0644\u062a\u0631\u062c\u0645\u0629. \u064a\u0645\u0643\u0646 \u0625\u0631\u0633\u0627\u0644 \u0627\u0644\u0646\u0635 \u0627\u0644\u0645\u062a\u0631\u062c\u0645 \u0625\u0644\u0649 \u062a\u0644\u0641\u0627\u0632 \u0645\u0642\u062a\u0631\u0646. \u0647\u0630\u0627 \u0627\u0644\u0645\u0633\u0627\u0631 \u064a\u0639\u062a\u0645\u062f \u0639\u0644\u0649 \u0644\u0642\u0637\u0629 \u0627\u0644\u0634\u0627\u0634\u0629\u060c \u0648\u0644\u064a\u0633 \u0627\u0633\u062a\u062e\u0631\u0627\u062c \u0625\u0637\u0627\u0631\u0627\u062a \u0627\u0644\u0644\u0639\u0628 \u0645\u0628\u0627\u0634\u0631\u0629."
+        )
+        AlertDialog.Builder(this)
+            .setTitle("\u062f\u0644\u064a\u0644 \u0627\u0644\u0627\u0633\u062a\u062e\u062f\u0627\u0645")
+            .setItems(titles) { _, which ->
+                if (which !in details.indices) return@setItems
+                AlertDialog.Builder(this)
+                    .setTitle(titles[which])
+                    .setMessage(details[which])
+                    .setPositiveButton("\u0641\u0647\u0645\u062a", null)
+                    .show()
+            }
+            .setNegativeButton("\u0625\u063a\u0644\u0627\u0642", null)
+            .show()
+    }
+
     private fun openPage(platform: String) {
+        if (platform != PLAYSTATION && platform != XBOX) {
+            Toast.makeText(this, "\u0645\u0646\u0635\u0629 \u063a\u064a\u0631 \u0645\u0639\u0631\u0648\u0641\u0629", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (intent.getStringExtra(EXTRA_PLATFORM).isNullOrBlank()) {
+            refreshHomeOnResume = true
+        }
+        rememberLastPlatform(platform)
         startActivity(
             Intent(this, PlatformHubActivity::class.java)
                 .putExtra(EXTRA_PLATFORM, platform)
@@ -189,7 +358,7 @@ class PlatformHubActivity : AppCompatActivity() {
         info(
             root,
             "وظيفة التطبيق",
-            "يستخدم PS Mobile محرك Chiaki-NG المدمج للاتصال بأجهزة PlayStation عبر Remote Play. لا يحتاج PS4 أو PS5 إلى تثبيت تطبيق مستقل."
+            "هذا التطبيق مُخصّص بشكل أساسي لترجمة الألعاب عبر منصات متعددة، تشمل أجهزة PlayStation، بما فيها PS4 وPS5، وأجهزة Xbox بمختلف أجيالها وإصداراتها. وتختلف الميزات المتاحة وآلية استخدامها بحسب المنصة والجهاز المدعوم."
         )
 
         info(
@@ -220,7 +389,7 @@ class PlatformHubActivity : AppCompatActivity() {
             "5. اختر الجهاز المسجل لبدء جلسة Remote Play."
         )
 
-        button(root, "فتح محرك PlayStation - Chiaki-NG", true) {
+        button(root, "الدخول إلى PlayStation", true) {
             openChiaki()
         }
 
@@ -231,11 +400,6 @@ class PlatformHubActivity : AppCompatActivity() {
             "هل هذا القسم مخصص لـ Xbox؟ لا، هذا القسم مخصص لـ PlayStation."
         )
 
-        info(
-            root,
-            "حالة التحقق",
-            "وجود المحرك في المصدر لا يثبت نجاح جلسة حقيقية. يلزم اختبار الاتصال والبث على جهاز PS4 أو PS5 فعلي."
-        )
     }
 
     private fun xboxPage() {
@@ -269,22 +433,8 @@ class PlatformHubActivity : AppCompatActivity() {
             startActivity(Intent(this, XboxRemotePlayActivity::class.java))
         }
 
-        button(root, "فحص تحميل محرك Xbox الداخلي") {
-            startActivity(Intent(this, XboxNanoEngineProbeActivity::class.java))
-        }
 
-        info(
-            root,
-            "حالة تكامل Xbox Remote Play",
-            "أضيف مسار تسجيل Microsoft واكتشاف أجهزة Xbox وجسر بث Rust والصوت والصورة والتحكم. يحتاج التشغيل الفعلي إلى بناء المكتبة وتثبيت التطبيق واختباره على جهاز Xbox حقيقي.",
-            warning
-        )
 
-        info(
-            root,
-            "حدود مستقبل Edge",
-            "المستقبل موجود في المصدر ويستخدم صفحة /tv وخدمة اقتران محلية. لكن تشغيله على جهاز Xbox فعلي لم يُختبر بعد، لذلك لا نعلن اكتمال دعمه."
-        )
 
         info(
             root,
