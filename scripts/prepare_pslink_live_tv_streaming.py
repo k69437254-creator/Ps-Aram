@@ -1200,11 +1200,27 @@ def patch_phone_translation() -> None:
             + src[insert_at:]
         )
     # PSLINK_OCR_FILTER_IDEMPOTENT_V1
-    dialogue_filter_is_current = (
+    # PSLINK_DIALOGUE_CROP_FIRST_COMPAT_V1
+    # The gameplay overlay already crops the lower dialogue band BEFORE OCR.
+    # Recognize that newer implementation as current; do not demand the legacy
+    # full-frame OCR filter or rewrite crop-relative coordinates as frame-relative.
+    dialogue_crop_first_filter_is_current = (
+        "PSLINK_DIALOGUE_CROP_V1" in src
+        and "cropDialogueRegion(bitmap)" in src
+        and "InputImage.fromBitmap(dialogueBitmap, 0)" in src
+        and "sourceText.length > MAX_OCR_CHARS" in src
+        and "rect.centerY() < dialogueBitmap.height * 0.05f" in src
+        and "rect.centerY() > dialogueBitmap.height * 0.98f" in src
+        and "rect.width() < dialogueBitmap.width * 0.025f" in src
+        and "rect.height() < 6" in src
+    )
+    dialogue_filter_is_current = dialogue_crop_first_filter_is_current or (
         "sourceText.length > MAX_OCR_CHARS" in src
         and "rect.centerY() < bitmap.height * 0.48f" in src
         and "rect.width() < bitmap.width * 0.06f" in src
     )
+    if dialogue_crop_first_filter_is_current:
+        print("Preserved crop-before-OCR dialogue filtering in LiveGameTranslator.kt.")
     if not dialogue_filter_is_current:
         src = replace_once(
             src,
