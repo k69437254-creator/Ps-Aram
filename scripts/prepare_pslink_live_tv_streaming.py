@@ -1288,11 +1288,45 @@ def patch_phone_translation() -> None:
 
     overlay = MOBILE / "LiveCaptionOverlayView.kt"
     src = read(overlay)
-    src = replace_once(src, "alpha = 246", "alpha = 255", "fully mask source glyphs on phone")
-    old_box = '''            // Expand around the source line so longer Arabic text fits and the English glyphs are hidden.
+
+    # PSLINK_PHONE_CINEMATIC_OVERLAY_COMPAT_V1
+    # The phone UI already uses the requested cinematic bottom-caption design.
+    # The old source-glyph masking patch belongs to a different overlay layout;
+    # applying it here causes an anchor mismatch and would damage the current UI.
+    cinematic_phone_overlay_markers = (
+        "PSLINK_CINEMATIC_CAPTION_V1",
+        "color = Color.argb(184, 0, 0, 0)",
+        "color = Color.WHITE",
+        ".setMaxLines(2)",
+        ".alpha(0f)",
+        ".alpha(1f)",
+        "val bottomInset =",
+        "canvas.drawRoundRect(box",
+        "layout.draw(canvas)",
+    )
+    cinematic_phone_overlay_is_current = all(
+        marker in src for marker in cinematic_phone_overlay_markers
+    )
+
+    if cinematic_phone_overlay_is_current:
+        print("Preserved the existing cinematic two-line phone-caption overlay.")
+    else:
+        # Keep support for the legacy source-aligned overlay, but make this
+        # patch safe to rerun after its alpha change has already been applied.
+        if "alpha = 246" in src:
+            src = replace_once(
+                src, "alpha = 246", "alpha = 255", "fully mask source glyphs on phone"
+            )
+        elif "alpha = 255" not in src:
+            raise SystemExit(
+                "Unrecognized phone caption overlay: neither the cinematic layout "
+                "nor the supported legacy mask paint was found."
+            )
+
+        old_box = '''            // Expand around the source line so longer Arabic text fits and the English glyphs are hidden.
             val boxWidth = min(surfaceWidth * 0.90f, max(sourceRight - sourceLeft + 34f * density, surfaceWidth * 0.54f))
             val boxHeight = min(surfaceHeight * 0.18f, max(sourceBottom - sourceTop + 24f * density, 54f * density))'''
-    new_box = '''            // Cover only the source glyphs, expanding for the measured Arabic line.
+        new_box = '''            // Cover only the source glyphs, expanding for the measured Arabic line.
             val horizontalPadding = 16f * density
             val verticalPadding = 10f * density
             textPaint.textSize = 21f * density
@@ -1307,17 +1341,31 @@ def patch_phone_translation() -> None:
                 surfaceHeight * 0.20f,
                 max(sourceBottom - sourceTop + verticalPadding * 2f, 56f * density)
             )'''
-    src = replace_once(src, old_box, new_box, "source replacement box geometry")
-    old_text_layout = '''            val horizontalPadding = 28f * density
+        legacy_box_is_current = (
+            "val maximumBoxWidth = surfaceWidth * 0.94f" in src
+            and "val translatedWidth = textPaint.measureText(line.translated)" in src
+        )
+        if not legacy_box_is_current:
+            src = replace_once(
+                src, old_box, new_box, "source replacement box geometry"
+            )
+
+        old_text_layout = '''            val horizontalPadding = 28f * density
             val verticalPadding = 9f * density
             val contentWidth = (box.width() - horizontalPadding * 2f).toInt().coerceAtLeast(24)
             val availableHeight = box.height() - verticalPadding * 2f
             textPaint.textSize = min(24f * density, max(16f * density, availableHeight * 0.47f))'''
-    new_text_layout = '''            val contentWidth = (box.width() - horizontalPadding * 2f).toInt().coerceAtLeast(24)
+        new_text_layout = '''            val contentWidth = (box.width() - horizontalPadding * 2f).toInt().coerceAtLeast(24)
             val availableHeight = box.height() - verticalPadding * 2f
             textPaint.textSize = min(22f * density, max(15f * density, availableHeight * 0.36f))'''
-    src = replace_once(src, old_text_layout, new_text_layout, "fit RTL Arabic text inside source mask")
-    write(overlay, src)
+        legacy_text_layout_is_current = (
+            "textPaint.textSize = min(22f * density, max(15f * density, availableHeight * 0.36f))" in src
+        )
+        if not legacy_text_layout_is_current:
+            src = replace_once(
+                src, old_text_layout, new_text_layout, "fit RTL Arabic text inside source mask"
+            )
+        write(overlay, src)
 
 
 # ---------------------------------------------------------------------------
@@ -2458,7 +2506,7 @@ def main() -> None:
 
     print("PS Link live TV streaming overlay installed.")
     print("Path: Chiaki encoded H.264/H.265 access units + decoded PCM -> paired LAN WebSocket -> TV MediaCodec + AudioTrack.")
-    print("Arabic captions include normalized OCR bounds and explicit clear packets; English glyphs are masked by an opaque box.")
+    print("Arabic captions include normalized OCR bounds and explicit clear packets; the phone uses the cinematic bottom-caption overlay.")
     print("Run the project build and test with a real PS5 + Android TV. Runtime latency, codec support and A/V sync are not certified by this source patch.")
 
 
