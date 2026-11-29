@@ -84,7 +84,7 @@ assert "com.xstreaming.nano.NanoRustBridge" in proguard
 
 assert "Xbox Remote Play — تسجيل الدخول والاتصال" in platform
 assert "XboxRemotePlayActivity::class.java" in platform
-assert "فحص تحميل محرك Xbox الداخلي" in platform
+assert "فحص تحميل محرك Xbox الداخلي" not in platform
 
 print("Xbox Nano POC source contracts passed.")
 PY
