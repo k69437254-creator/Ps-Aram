@@ -24,6 +24,17 @@ jobs:
           java-version: '17'
           cache: gradle
 
+      - name: Set up Rust toolchain for Xbox Nano JNI
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Verify Rust Android target
+        run: |
+          rustc --version
+          cargo --version
+          rustup target list --installed | grep -Fx aarch64-linux-android
+
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
@@ -67,6 +78,9 @@ jobs:
 
       - name: Fetch pinned Chiaki-NG source and prepare project
         run: bash scripts/bootstrap.sh
+
+      - name: Verify Xbox Nano JNI probe contracts
+        run: bash scripts/check-xbox-native-poc.sh
 
       - name: Static source and PS5 integration checks
         run: bash scripts/check-source.sh

@@ -7,6 +7,8 @@ plugins {
 
 val chiakiRoot = layout.projectDirectory.dir("../third_party/chiaki-ng")
 val chiakiAndroidApp = chiakiRoot.dir("android/app")
+val xstreamingNanoRoot = layout.projectDirectory.dir("../third_party/xstreaming-nano-rs")
+val xstreamingNanoJniLibs = layout.buildDirectory.dir("generated/xstreamingNanoJniLibs")
 val configuredOrigins = providers.gradleProperty("pslink.allowedOrigins").orElse("").get()
 val escapedOrigins = configuredOrigins.replace("\\", "\\\\").replace("\"", "\\\"")
 val configuredPublicBaseUrl = providers.gradleProperty("pslink.publicBaseUrl").orElse("").get()
@@ -79,6 +81,7 @@ android {
         java.srcDir(chiakiAndroidApp.dir("src/main/java"))
         res.srcDir(chiakiAndroidApp.dir("src/main/res"))
         assets.srcDir(pslinkTvReceiverAssets)
+        jniLibs.srcDir(xstreamingNanoJniLibs)
         manifest.srcFile("src/main/AndroidManifest.xml")
     }
 
@@ -110,10 +113,118 @@ android {
     }
 }
 
+
+// XSTREAMING_NANO_RUST_POC_V1
+// Build the pinned upstream Rust JNI engine for Android arm64.
+val buildXStreamingNanoRustArm64 =
+    tasks.register("buildXStreamingNanoRustArm64") {
+        group = "build"
+        description = "Builds the pinned XStreaming nano-rs JNI library for arm64-v8a."
+
+        inputs.files(fileTree(xstreamingNanoRoot.asFile) {
+            include("Cargo.toml", "Cargo.lock", "build.rs", "src/**/*.rs")
+        })
+        inputs.property(
+            "xstreamingUpstreamCommit",
+            "7fc4e41b5c3e6d08f4bb032820d461c6699e6adc"
+        )
+        outputs.dir(xstreamingNanoJniLibs)
+
+        doLast {
+            val ndkDir = android.ndkDirectory
+            if (ndkDir == null || !ndkDir.isDirectory) {
+                throw GradleException("Android NDK directory is not configured.")
+            }
+
+            val hostTags = listOf(
+                "linux-x86_64",
+                "darwin-arm64",
+                "darwin-x86_64"
+            )
+
+            val hostTag = hostTags.firstOrNull { tag ->
+                file("${ndkDir.absolutePath}/toolchains/llvm/prebuilt/$tag").isDirectory
+            } ?: throw GradleException(
+                "No supported NDK host toolchain found. Checked: $hostTags"
+            )
+
+            val prebuilt = file(
+                "${ndkDir.absolutePath}/toolchains/llvm/prebuilt/$hostTag"
+            )
+
+            val clang = file(
+                "${prebuilt.absolutePath}/bin/aarch64-linux-android24-clang"
+            )
+            val llvmAr = file("${prebuilt.absolutePath}/bin/llvm-ar")
+
+            if (!clang.isFile) {
+                throw GradleException("Android arm64 clang not found: $clang")
+            }
+            if (!llvmAr.isFile) {
+                throw GradleException("NDK llvm-ar not found: $llvmAr")
+            }
+
+            project.exec {
+                workingDir(xstreamingNanoRoot.asFile)
+                commandLine(
+                    "cargo",
+                    "build",
+                    "--locked",
+                    "--release",
+                    "--target",
+                    "aarch64-linux-android"
+                )
+                environment(
+                    "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER",
+                    clang.absolutePath
+                )
+                environment("CC_aarch64_linux_android", clang.absolutePath)
+                environment("AR_aarch64_linux_android", llvmAr.absolutePath)
+                environment(
+                    "RUSTFLAGS",
+                    "-C link-arg=-Wl,-z,max-page-size=16384 " +
+                    "-C link-arg=-Wl,-z,common-page-size=16384"
+                )
+            }
+
+            val builtLibrary = file(
+                "${xstreamingNanoRoot.asFile.absolutePath}/target/" +
+                "aarch64-linux-android/release/libnano_rs.so"
+            )
+
+            if (!builtLibrary.isFile) {
+                throw GradleException(
+                    "Rust build completed without libnano_rs.so: $builtLibrary"
+                )
+            }
+
+            val generatedDir = xstreamingNanoJniLibs.get().asFile
+            project.delete(generatedDir)
+
+            val arm64Dir = file("${generatedDir.absolutePath}/arm64-v8a")
+            arm64Dir.mkdirs()
+
+            project.copy {
+                from(builtLibrary)
+                into(arm64Dir)
+            }
+
+            logger.lifecycle(
+                "XStreaming nano-rs built: ${arm64Dir.resolve("libnano_rs.so")}"
+            )
+        }
+    }
+
 // Ensure generated browser assets exist before Android merges the asset source set.
 tasks.configureEach {
     if (name.startsWith("merge") && name.endsWith("Assets")) {
         dependsOn(syncPsLinkTvReceiverAssets)
+    }
+
+    if (name == "preBuild" ||
+        (name.startsWith("merge") &&
+            (name.endsWith("NativeLibs") || name.endsWith("JniLibFolders")))) {
+        dependsOn(buildXStreamingNanoRustArm64)
     }
 }
 

@@ -62,6 +62,10 @@
             android:exported="false" />
 
         <activity
+            android:name="com.pslink.mobile.XboxNanoEngineProbeActivity"
+            android:exported="false" />
+
+        <activity
             android:name="com.pslink.mobile.PlatformHubActivity"
             android:exported="true">
             <intent-filter>

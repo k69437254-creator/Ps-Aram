@@ -1,5 +1,6 @@
 # The pinned upstream source is fetched by scripts/bootstrap.sh and is not committed here.
 /third_party/chiaki-ng/
+/third_party/xstreaming-nano-rs/target/
 
 # Android / Gradle outputs
 .gradle/

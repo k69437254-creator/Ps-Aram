@@ -265,6 +265,10 @@ class PlatformHubActivity : AppCompatActivity() {
             openReceiverTools()
         }
 
+        button(root, "فحص تحميل محرك Xbox الداخلي") {
+            startActivity(Intent(this, XboxNanoEngineProbeActivity::class.java))
+        }
+
         info(
             root,
             "Xbox Remote Play غير متاح حاليًا",
