@@ -137,3 +137,18 @@ grep -Fq 'activity.isDestroyed' "$SCREENSHOT"
 grep -Fq 'overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)' "$TRANSLATION_ACTIVITY"
 grep -Fq 'PhoneReceiverServer.publishCaptionsToReceivers(' "$LIVE_TRANSLATOR"
 echo "PS Link stale-callback, screenshot lifecycle, navigation transition and caption-clear regression guards passed."
+
+# PSLINK_GAMEPLAY_EXPERIENCE_CHECKS_V1
+need mobile/src/main/java/com/pslink/mobile/LiveGameTranslator.kt 'PSLINK_DIALOGUE_CROP_V1'
+need mobile/src/main/java/com/pslink/mobile/LiveGameTranslator.kt 'InputImage.fromBitmap(dialogueBitmap, 0)'
+need mobile/src/main/java/com/pslink/mobile/LiveGameTranslator.kt 'ocrArabic(tessAPI, dialogueBitmap)'
+need mobile/src/main/java/com/pslink/mobile/LiveCaptionOverlayView.kt 'PSLINK_CINEMATIC_CAPTION_V1'
+need mobile/src/main/java/com/pslink/mobile/LiveCaptionOverlayView.kt '.setMaxLines(2)'
+need mobile/src/main/AndroidManifest.xml 'android:screenOrientation="landscape"'
+need scripts/prepare_pslink_gameplay_experience.py 'PSLINK_GAMEPLAY_EXPERIENCE_HELPER_V1'
+if [[ -f "$ROOT/third_party/chiaki-ng/android/app/src/main/res/layout/fragment_controls.xml" ]]; then
+  grep -Fq 'PSLINK_LANDSCAPE_CONTROLS_V1' "$ROOT/third_party/chiaki-ng/android/app/src/main/res/layout/fragment_controls.xml"
+  grep -Fq 'PSLINK_AUTO_TRANSLATION_PER_SESSION_V1' "$ROOT/third_party/chiaki-ng/android/app/src/main/java/com/metallic/chiaki/stream/StreamActivity.kt"
+  grep -Fq 'PSLINK_STICK_BOUNDS_V1' "$ROOT/third_party/chiaki-ng/android/app/src/main/java/com/metallic/chiaki/touchcontrols/AnalogStickView.kt"
+fi
+echo "PS Link landscape gameplay and dialogue-caption checks passed."

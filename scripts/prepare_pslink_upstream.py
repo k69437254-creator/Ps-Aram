@@ -431,3 +431,13 @@ _pslink_complete_script = _pslink_complete_pathlib.Path(__file__).resolve().pare
 if not _pslink_complete_script.is_file():
     raise SystemExit(f"Missing PS Link complete-fix overlay: {_pslink_complete_script}")
 _pslink_complete_subprocess.run([_pslink_complete_sys.executable, str(_pslink_complete_script)], check=True)
+
+# PSLINK_GAMEPLAY_EXPERIENCE_AUTORUN_V1
+# Apply the landscape controller/caption layout after the upstream and complete-fix overlays.
+import pathlib as _pslink_gameplay_pathlib
+import subprocess as _pslink_gameplay_subprocess
+import sys as _pslink_gameplay_sys
+_pslink_gameplay_script = _pslink_gameplay_pathlib.Path(__file__).resolve().parent / "prepare_pslink_gameplay_experience.py"
+if not _pslink_gameplay_script.is_file():
+    raise SystemExit(f"Missing PS Link gameplay experience overlay: {_pslink_gameplay_script}")
+_pslink_gameplay_subprocess.run([_pslink_gameplay_sys.executable, str(_pslink_gameplay_script), "--runtime"], check=True)

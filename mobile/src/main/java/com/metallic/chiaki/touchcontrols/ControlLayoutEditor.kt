@@ -85,6 +85,27 @@ class ControlLayoutEditor(private val context: Context, private val root: View) 
                 lp.leftMargin = prefs.getInt("x_$id", lp.leftMargin).coerceAtLeast(0)
                 lp.topMargin = prefs.getInt("y_$id", lp.topMargin).coerceAtLeast(0)
                 view.layoutParams = lp
+                // PSLINK_LANDSCAPE_SAVED_FRAME_CLAMP_V1: preserve saved custom frames but keep them visible after rotation.
+                view.post {
+                    val parentView = view.parent as? View ?: return@post
+                    if (parentView.width > 0 && parentView.height > 0) {
+                        val current = view.layoutParams as? ConstraintLayout.LayoutParams ?: return@post
+                        val safeWidth = if (current.width > 0) current.width.coerceAtMost(parentView.width) else current.width
+                        val safeHeight = if (current.height > 0) current.height.coerceAtMost(parentView.height) else current.height
+                        val maxLeft = (parentView.width - (if (safeWidth > 0) safeWidth else view.width)).coerceAtLeast(0)
+                        val maxTop = (parentView.height - (if (safeHeight > 0) safeHeight else view.height)).coerceAtLeast(0)
+                        val safeLeft = current.leftMargin.coerceIn(0, maxLeft)
+                        val safeTop = current.topMargin.coerceIn(0, maxTop)
+                        if (safeWidth != current.width || safeHeight != current.height ||
+                            safeLeft != current.leftMargin || safeTop != current.topMargin) {
+                            current.width = safeWidth
+                            current.height = safeHeight
+                            current.leftMargin = safeLeft
+                            current.topMargin = safeTop
+                            view.layoutParams = current
+                        }
+                    }
+                }
             }
             if (prefs.contains("alpha_$id")) {
                 view.alpha = prefs.getInt("alpha_$id", 100).coerceIn(20, 100) / 100f

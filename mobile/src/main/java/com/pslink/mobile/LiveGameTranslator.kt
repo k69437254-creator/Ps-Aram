@@ -98,6 +98,9 @@ class LiveGameTranslator(
         val bottom: Float
     )
 
+    // PSLINK_DIALOGUE_CROP_V1: crop the lower central dialogue band before OCR.
+    private data class DialogueCrop(val bitmap: Bitmap, val left: Int, val top: Int)
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mainHandler = Handler(Looper.getMainLooper())
     private var enabled = false
@@ -201,7 +204,10 @@ class LiveGameTranslator(
                         } else {
                             consecutiveCaptureFailures = 0
                             try {
-                                if (activeLanguage.script == Script.ARABIC) {
+                                val dialogueCrop = cropDialogueRegion(bitmap)
+                                val dialogueBitmap = dialogueCrop.bitmap
+                                try {
+                                    if (activeLanguage.script == Script.ARABIC) {
                                     // PSLINK_ARABIC_OCR_V1 — Use Tesseract for Arabic OCR (source IS Arabic,
                                     // no translation step needed; ML Kit does not support Arabic OCR).
                                     if (tessBaseApi == null) {
@@ -226,7 +232,7 @@ class LiveGameTranslator(
                                         }
                                     } else {
                                         val arabicLines = withContext(Dispatchers.Default) {
-                                            ocrArabic(tessAPI, bitmap)
+                                            ocrArabic(tessAPI, dialogueBitmap)
                                         } ?: emptyList()
                                         currentCoroutineContext().ensureActive()
                                         val detected = arabicLines
@@ -235,21 +241,21 @@ class LiveGameTranslator(
                                             .filter { line ->
                                                 val centerY = (line.top + line.bottom) / 2f
                                                 val width = line.right - line.left
-                                                val heightPixels = (line.bottom - line.top) * bitmap.height
-                                                centerY >= 0.48f &&
-                                                    width >= 0.06f &&
-                                                    heightPixels >= 8f
+                                                val heightPixels = (line.bottom - line.top) * dialogueBitmap.height
+                                                centerY >= 0.05f && centerY <= 0.98f &&
+                                                    width >= 0.025f &&
+                                                    heightPixels >= 6f
                                             }
                                             .sortedWith(compareBy({ it.top }, { it.left }))
-                                            .take(3)
+                                            .take(2)
                                             .map { line ->
                                                 CaptionLine(
                                                     source = line.text,
                                                     translated = line.text,
-                                                    left = line.left,
-                                                    top = line.top,
-                                                    right = line.right,
-                                                    bottom = line.bottom
+                                                    left = ((dialogueCrop.left + line.left * dialogueBitmap.width) / bitmap.width).coerceIn(0f, 1f),
+                                                    top = ((dialogueCrop.top + line.top * dialogueBitmap.height) / bitmap.height).coerceIn(0f, 1f),
+                                                    right = ((dialogueCrop.left + line.right * dialogueBitmap.width) / bitmap.width).coerceIn(0f, 1f),
+                                                    bottom = ((dialogueCrop.top + line.bottom * dialogueBitmap.height) / bitmap.height).coerceIn(0f, 1f)
                                                 )
                                             }
                                             .toList()
@@ -282,7 +288,7 @@ class LiveGameTranslator(
                                         ?: error("OCR recognizer was not initialized")
                                     val translator = activeTranslator
                                         ?: error("Translation client was not initialized")
-                                    val result = recognizer.process(InputImage.fromBitmap(bitmap, 0)).awaitResult()
+                                    val result = recognizer.process(InputImage.fromBitmap(dialogueBitmap, 0)).awaitResult()
                                     currentCoroutineContext().ensureActive()
                                     // Game subtitles normally occupy the lower portion of the streamed frame.
                                     // Keep OCR geometry so the Arabic replacement can cover the original line.
@@ -292,21 +298,22 @@ class LiveGameTranslator(
                                             val rect = line.boundingBox ?: return@mapNotNull null
                                             val sourceText = line.text.trim().replace(Regex("[\\t ]+"), " ")
                                             if (sourceText.length < 2 || sourceText.length > MAX_OCR_CHARS ||
-                                                rect.centerY() < bitmap.height * 0.48f ||
-                                                rect.width() < bitmap.width * 0.06f ||
-                                                rect.height() < 8
+                                                rect.centerY() < dialogueBitmap.height * 0.05f ||
+                                                rect.centerY() > dialogueBitmap.height * 0.98f ||
+                                                rect.width() < dialogueBitmap.width * 0.025f ||
+                                                rect.height() < 6
                                             ) return@mapNotNull null
                                             CaptionLine(
                                                 source = sourceText,
                                                 translated = "",
-                                                left = (rect.left.toFloat() / bitmap.width).coerceIn(0f, 1f),
-                                                top = (rect.top.toFloat() / bitmap.height).coerceIn(0f, 1f),
-                                                right = (rect.right.toFloat() / bitmap.width).coerceIn(0f, 1f),
-                                                bottom = (rect.bottom.toFloat() / bitmap.height).coerceIn(0f, 1f)
+                                                left = ((dialogueCrop.left + rect.left).toFloat() / bitmap.width).coerceIn(0f, 1f),
+                                                top = ((dialogueCrop.top + rect.top).toFloat() / bitmap.height).coerceIn(0f, 1f),
+                                                right = ((dialogueCrop.left + rect.right).toFloat() / bitmap.width).coerceIn(0f, 1f),
+                                                bottom = ((dialogueCrop.top + rect.bottom).toFloat() / bitmap.height).coerceIn(0f, 1f)
                                             )
                                         }
                                         .sortedWith(compareBy<CaptionLine> { it.top }.thenBy { it.left })
-                                        .take(3)
+                                        .take(2)
                                     val signature = detected.joinToString("|") {
                                         "${it.source}@${(it.left * 1000).toInt()},${(it.top * 1000).toInt()},${(it.right * 1000).toInt()},${(it.bottom * 1000).toInt()}"
                                     }
@@ -344,6 +351,9 @@ class LiveGameTranslator(
                                             PhoneReceiverServer.publishCaptionsToReceivers(captions, samplePtsNs)
                                         }
                                     }
+                                }
+                                } finally {
+                                    if (!dialogueBitmap.isRecycled) dialogueBitmap.recycle()
                                 }
                             } finally {
                                 if (!bitmap.isRecycled) bitmap.recycle()
@@ -431,6 +441,16 @@ class LiveGameTranslator(
         }
     }
 
+
+    // PSLINK_DIALOGUE_CROP_V1
+    private fun cropDialogueRegion(frame: Bitmap): DialogueCrop {
+        // Keep the lower-center dialogue area; exclude corner HUD/minimap regions before OCR.
+        val left = (frame.width * 0.12f).toInt().coerceIn(0, frame.width - 1)
+        val top = (frame.height * 0.62f).toInt().coerceIn(0, frame.height - 1)
+        val right = (frame.width * 0.88f).toInt().coerceIn(left + 1, frame.width)
+        val bottom = (frame.height * 0.96f).toInt().coerceIn(top + 1, frame.height)
+        return DialogueCrop(Bitmap.createBitmap(frame, left, top, right - left, bottom - top), left, top)
+    }
 
     // PSLINK_ARABIC_OCR_V1 — Tesseract-based Arabic OCR
     private fun initTessBaseAPI(activity: Activity): Pair<TessBaseAPI?, String?> {
