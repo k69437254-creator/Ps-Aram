@@ -40,6 +40,14 @@ assert.equal(roku.receiver, "receivers/roku");
 for (const legacy of ["receivers/tizen", "receivers/webos", "receivers/xbox-edge"]) {
   assert.ok(fs.existsSync(path.join(root, legacy)), "legacy adapter must be retained: " + legacy);
 }
-assert.match(read("receivers/README.md"), /PSLINK_UNIFIED_BROWSER_RECEIVER_V1/);
-assert.match(read("docs/UNIFIED_BROWSER_RECEIVER_AR.md"), /Roku/);
+const unifiedDocs = read("docs/UNIFIED_BROWSER_RECEIVER_AR.md");
+assert.ok(
+  unifiedDocs.startsWith("# مستقبل PS-Link الموحد للمتصفحات"),
+  "unified browser receiver documentation must be present"
+);
+assert.ok(
+  unifiedDocs.includes("receivers/web/"),
+  "documentation must identify the canonical browser receiver"
+);
+assert.match(unifiedDocs, /Roku/);
 console.log("PS Link unified browser receiver contract passed");
