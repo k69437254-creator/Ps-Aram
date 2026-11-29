@@ -258,7 +258,7 @@
                     android:layout_marginTop="10dp"
                     android:padding="12dp"
                     android:background="#0B1220"
-                    android:text="مستقبل المتصفح (Samsung Internet / Microsoft Edge): سيظهر رابط الهاتف ورمز الاقتران هنا."
+                    android:text="مستقبل المتصفح الموحد: سيظهر رابط الهاتف ورمز الاقتران هنا."
                     android:textDirection="firstStrong"
                     android:textColor="@color/pslink_text"
                     android:textSize="12sp" />
@@ -268,7 +268,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:text="ابدأ بث الشاشة، ثم افتح رابط الهاتف في متصفح التلفاز أو Microsoft Edge على Xbox."
+                    android:text="ابدأ بث الشاشة، ثم افتح رابط الهاتف في متصفح التلفاز المتوافق. ويمكن استخدام Microsoft Edge على Xbox."
                     android:accessibilityLiveRegion="polite"
                     android:textColor="@color/pslink_muted"
                     android:textSize="12sp" />

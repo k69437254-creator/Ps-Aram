@@ -169,7 +169,7 @@ class TranslationActivity : AppCompatActivity() {
         phonePreferences.edit().putString("code", phoneReceiverPairingCode).apply()
         val phoneReceiverUrl = PhoneReceiverServer.localWebReceiverUrl() ?: "غير متاح؛ فعّل Wi-Fi"
         binding.phoneReceiverInfo.text =
-            "مستقبل المتصفح (Samsung Internet / Microsoft Edge)\nالرابط: $phoneReceiverUrl\nرمز الاقتران: $phoneReceiverPairingCode\nبعد بدء البث، افتح الرابط في متصفح التلفاز أو Microsoft Edge على Xbox، ثم أدخل رمز الاقتران."
+            "مستقبل المتصفح الموحد\nالرابط: $phoneReceiverUrl\nرمز الاقتران: $phoneReceiverPairingCode\nبعد بدء البث، افتح الرابط في متصفح التلفاز المتوافق (مثل Samsung Internet أو LG Browser أو Silk أو Edge)، ثم أدخل رمز الاقتران."
 
         val preferences = getSharedPreferences("pslink_tv", MODE_PRIVATE)
         binding.tvHostInput.setText(preferences.getString("host", ""))

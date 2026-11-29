@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "project": "PS Link",
+  "canonicalBrowserReceiver": "receivers/web",
+  "phoneHostedUrl": "http://<PHONE-IP>:8765/tv",
+  "protocolVersion": 2,
+  "defaultPolicy": "browser-first; retain native fallbacks until physical-device acceptance",
+  "platforms": [
+    {
+      "id": "samsung-tv",
+      "delivery": "browser",
+      "entry": "Samsung Internet",
+      "receiver": "receivers/web",
+      "nativeFallback": "receivers/tizen",
+      "validation": "exact Tizen model and browser firmware; HLS, audio, captions, remote keys and long session"
+    },
+    {
+      "id": "lg-webos-tv",
+      "delivery": "browser",
+      "entry": "LG TV browser",
+      "receiver": "receivers/web",
+      "nativeFallback": "receivers/webos",
+      "validation": "exact webOS model/browser; HLS, audio, captions, remote keys and long session"
+    },
+    {
+      "id": "fire-tv",
+      "delivery": "browser",
+      "entry": "Silk browser when installed and compatible",
+      "receiver": "receivers/web",
+      "nativeFallback": "tv-fire",
+      "validation": "Fire OS/browser version; HLS, audio focus, captions, remote keys and long session"
+    },
+    {
+      "id": "android-tv",
+      "delivery": "browser-if-available",
+      "entry": "compatible installed browser",
+      "receiver": "receivers/web",
+      "nativeFallback": "tv",
+      "validation": "browser availability plus actual device/browser media and input test"
+    },
+    {
+      "id": "google-tv",
+      "delivery": "browser-if-available",
+      "entry": "compatible installed browser",
+      "receiver": "receivers/web",
+      "nativeFallback": "tv-google",
+      "validation": "browser availability plus actual device/browser media and input test"
+    },
+    {
+      "id": "xbox-tv",
+      "delivery": "browser",
+      "entry": "Microsoft Edge",
+      "receiver": "receivers/web",
+      "nativeFallback": "receivers/xbox-edge",
+      "validation": "Edge on physical Xbox; local HTTP origin, WebSocket, HLS audio/video and controller navigation"
+    },
+    {
+      "id": "roku",
+      "delivery": "native-exception",
+      "entry": "Roku SceneGraph channel",
+      "receiver": "receivers/roku",
+      "nativeFallback": null,
+      "validation": "developer sideload, pairing, HLS video/audio, captions and reconnect on physical Roku"
+    }
+  ],
+  "sharedCapabilities": [
+    "PS Link v2 pairing",
+    "WebSocket control and heartbeat",
+    "phone-hosted HLS",
+    "subtitles and spatial captions",
+    "TV remote keyboard navigation",
+    "runtime browser capability diagnostics"
+  ],
+  "security": {
+    "localOnlyDefault": true,
+    "phonePort": 8765,
+    "pairingCodeRequired": true,
+    "neverExposePlainHttpOrWsToPublicInternet": true,
+    "externalHostingRequiresTrustedTlsWssAndExplicitOriginAllowlist": true
+  },
+  "releaseGate": "No platform is fully supported until a physical-device end-to-end test passes. Capability detection and source tests are not device certification."
+}

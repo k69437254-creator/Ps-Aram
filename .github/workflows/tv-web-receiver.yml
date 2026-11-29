@@ -8,7 +8,12 @@ on:
       - repair/comprehensive-media-platform
     paths:
       - 'receivers/web/**'
+      - 'receivers/shared/**'
       - 'receivers/xbox-edge/**'
+      - 'platforms/browser-receiver-matrix.json'
+      - 'docs/UNIFIED_BROWSER_RECEIVER_AR.md'
+      - 'mobile/src/main/java/com/pslink/mobile/TranslationActivity.kt'
+      - 'mobile/src/main/res/layout/activity_translation.xml'
       - 'mobile/build.gradle.kts'
       - 'mobile/src/main/java/com/pslink/mobile/capture/PhoneReceiverServer.kt'
       - 'mobile/src/main/java/com/pslink/mobile/capture/TvScreenStreamService.kt'
@@ -17,7 +22,12 @@ on:
   pull_request:
     paths:
       - 'receivers/web/**'
+      - 'receivers/shared/**'
       - 'receivers/xbox-edge/**'
+      - 'platforms/browser-receiver-matrix.json'
+      - 'docs/UNIFIED_BROWSER_RECEIVER_AR.md'
+      - 'mobile/src/main/java/com/pslink/mobile/TranslationActivity.kt'
+      - 'mobile/src/main/res/layout/activity_translation.xml'
       - 'mobile/build.gradle.kts'
       - 'mobile/src/main/java/com/pslink/mobile/capture/PhoneReceiverServer.kt'
       - 'mobile/src/main/java/com/pslink/mobile/capture/TvScreenStreamService.kt'
@@ -47,5 +57,11 @@ jobs:
       - name: Run HLS.js player adapter integration tests
         run: node receivers/web/tests/hls-integration.test.js
 
-      - name: Validate Samsung phone-hosted browser receiver contract
+      - name: Validate phone-hosted unified browser receiver contract
         run: node receivers/web/tests/local-hosted-contract.test.js
+
+      - name: Test browser capability detection and platform delivery matrix
+        run: |
+          node --check receivers/web/receiver-capabilities.js
+          node receivers/web/tests/capabilities.test.js
+          node receivers/web/tests/unified-browser-contract.test.js

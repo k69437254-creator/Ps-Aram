@@ -26,3 +26,13 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .captions { white-space: pre-line; margin-top: .5rem; }
 .notice { color: var(--muted); font-size: .85rem; }
 .muted { color: var(--muted); }
+
+/* PSLINK_UNIFIED_BROWSER_RECEIVER_V1 */
+.compat-card { position: relative; z-index: 2; background: var(--card); border: 1px solid #2a3346; border-radius: 12px; padding: 1rem; margin: 0 0 1rem; pointer-events: auto; }
+.compat-card h2 { margin-top: 0; }
+.compatibility-details { margin: .5rem 0; padding-inline-start: 1.25rem; color: var(--muted); }
+.compatibility-details li { margin: .25rem 0; overflow-wrap: anywhere; }
+#compatibility-summary[data-state="error"] { color: #fca5a5; }
+#compatibility-summary[data-state="success"] { color: #86efac; }
+button:focus-visible, input:focus-visible { outline: 3px solid #93c5fd; outline-offset: 3px; }
+@media (min-width: 900px) { .shell { max-width: 760px; } }

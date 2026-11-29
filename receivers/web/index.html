@@ -4,15 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <meta name="color-scheme" content="dark">
-<title>PS Link Web Receiver</title>
+<title>PS Link Unified TV Browser Receiver</title>
 <link rel="stylesheet" href="app.css">
 <script src="pslink-client.js"></script>
 <script src="vendor/hls.min.js"></script>
 <script src="media-player.js"></script>
+<script src="receiver-capabilities.js"></script>
 <script src="../shared/pslink-spatial-captions.js"></script>
 <script defer src="app.js"></script>
 </head>
-<body data-platform="web">
+<body data-platform="browser">
 <div id="video-stage" aria-label="PS Link game video">
   <video id="game-video" playsinline controls></video>
 </div>
@@ -21,7 +22,7 @@
   <div class="brand-mark">PS</div>
   <div>
     <p class="eyebrow">PLAYSTATION LINK</p>
-    <h1>PS Link Web Receiver</h1>
+    <h1>PS Link — مستقبل الشاشات الموحد</h1>
   </div>
 </header>
 
@@ -72,7 +73,15 @@
   </p>
 </section>
 
-<footer>PS Link — Web browser receiver (WS/WSS + HLS.js 1.5.13 bundled)</footer>
+
+<!-- PSLINK_UNIFIED_BROWSER_RECEIVER_V1 -->
+<section class="compat-card" aria-labelledby="compatibility-heading">
+  <h2 id="compatibility-heading">فحص توافق هذا المتصفح</h2>
+  <p id="compatibility-summary" role="status" aria-live="polite">جارٍ فحص إمكانات التشغيل…</p>
+  <ul id="compatibility-details" class="compatibility-details"></ul>
+  <p class="muted">هذا فحص تقني مبدئي؛ لا يثبت توافق طراز التلفاز أو جودة الصوت والصورة قبل الاختبار الفعلي.</p>
+</section>
+<footer>PS Link — مستقبل متصفح موحد عبر PS Link v2 وHLS</footer>
 </main>
 <script src="../shared/tv-remote.js"></script>
 </body>

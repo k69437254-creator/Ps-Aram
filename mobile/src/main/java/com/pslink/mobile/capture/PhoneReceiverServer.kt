@@ -102,7 +102,7 @@ private suspend fun ApplicationCall.respondWebReceiverAsset(
 }
 
 /**
- * Phone-side PS Link receiver endpoint for Tizen/webOS clients.
+ * Phone-side PS Link receiver endpoint for the unified browser receiver and compatible TV clients.
  * WebSocket pairing and HLS HTTP files share the existing PS Link port.
  */
 class PhoneReceiverServer(
@@ -222,6 +222,9 @@ class PhoneReceiverServer(
                     }
                     get("/tv/media-player.js") {
                         call.respondWebReceiverAsset(webReceiverAssets, "media-player.js", "application/javascript; charset=utf-8")
+                    }
+                    get("/tv/receiver-capabilities.js") {
+                        call.respondWebReceiverAsset(webReceiverAssets, "receiver-capabilities.js", "application/javascript; charset=utf-8")
                     }
                     get("/tv/vendor/hls.min.js") {
                         call.respondWebReceiverAsset(webReceiverAssets, "vendor/hls.min.js", "application/javascript; charset=utf-8")

@@ -32,6 +32,44 @@
     statusNode.setAttribute("data-state", state || "info");
   }
 
+  // Capability detection is advisory only. It cannot certify a TV model or firmware.
+  var receiverCapabilities = null;
+  function renderReceiverCapabilities() {
+    var summary = document.getElementById("compatibility-summary");
+    var details = document.getElementById("compatibility-details");
+    if (!summary || !details || !window.PSLinkReceiverCapabilities) return;
+
+    try {
+      receiverCapabilities = window.PSLinkReceiverCapabilities.detect();
+      document.body.setAttribute("data-platform", receiverCapabilities.platform);
+      summary.textContent = receiverCapabilities.canReceiveMedia
+        ? "اكتشف المتصفح WebSocket ومسار HLS مبدئيًا؛ يمكنك متابعة الاقتران."
+        : (receiverCapabilities.webSocket
+          ? "يمكن استقبال بيانات التحكم والترجمة، لكن دعم تشغيل HLS غير ظاهر لهذا المتصفح."
+          : "هذا المتصفح لا يعلن دعم WebSocket المطلوب للاتصال.");
+      summary.setAttribute("data-state", receiverCapabilities.canReceiveMedia ? "success" : "error");
+
+      var rows = [
+        ["نوع البيئة", receiverCapabilities.platformLabel],
+        ["WebSocket", receiverCapabilities.webSocket ? "متاح" : "غير متاح"],
+        ["تشغيل HLS الأصلي", receiverCapabilities.nativeHls ? "معلن" : "غير معلن"],
+        ["HLS.js / Media Source", receiverCapabilities.hlsJs ? "متاح مبدئيًا" : "غير متاح مبدئيًا"],
+        ["مسار التشغيل المختار", receiverCapabilities.mediaEngineLabel],
+        ["رابط الهاتف المحلي", receiverCapabilities.phoneHosted ? "نعم" : "لا"]
+      ];
+      while (details.firstChild) details.removeChild(details.firstChild);
+      rows.forEach(function (row) {
+        var item = document.createElement("li");
+        item.textContent = row[0] + ": " + row[1];
+        details.appendChild(item);
+      });
+    } catch (error) {
+      summary.textContent = "تعذر إكمال فحص توافق المتصفح.";
+      summary.setAttribute("data-state", "error");
+    }
+  }
+  renderReceiverCapabilities();
+
   var sessionActive = false;
   var sessionGeneration = 0;
 

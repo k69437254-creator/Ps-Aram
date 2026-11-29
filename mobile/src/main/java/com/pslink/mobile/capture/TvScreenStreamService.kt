@@ -278,6 +278,7 @@ class TvScreenStreamService : Service() {
             "app.js" to "pslink-tv/app.js",
             "pslink-client.js" to "pslink-tv/pslink-client.js",
             "media-player.js" to "pslink-tv/media-player.js",
+            "receiver-capabilities.js" to "pslink-tv/receiver-capabilities.js",
             "vendor/hls.min.js" to "pslink-tv/vendor/hls.min.js",
             "shared/pslink-spatial-captions.js" to "pslink-tv/shared/pslink-spatial-captions.js",
             "shared/tv-remote.js" to "pslink-tv/shared/tv-remote.js"

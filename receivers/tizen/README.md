@@ -49,3 +49,17 @@ or guarantee frame-accurate caption synchronization with the video.
 Source-level checks and simulated tests do not prove that a signed application
 works on physical television hardware. A valid Samsung certificate profile
 and the appropriate signing setup are required for installable packages.
+
+<!-- PSLINK_UNIFIED_BROWSER_RECEIVER_V1 -->
+## Recommended browser-first path
+
+For normal end-user use on Samsung Tizen, first try the single receiver hosted by
+PS Mobile: `http://<PHONE-IP>:8765/tv`. Start screen streaming on the phone, keep both
+devices on the same trusted local network, open this URL in the device browser, and
+enter the phone's six-digit pairing code. No PS-Link TV package is required when the
+browser passes the HLS/WebSocket capability check.
+
+This directory's platform-specific implementation is retained as an optional native /
+development fallback. It is not required for the shared browser path and must not be
+removed until physical-device acceptance proves the shared path covers its media,
+remote-control and long-session requirements.

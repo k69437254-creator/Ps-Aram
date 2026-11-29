@@ -19,7 +19,7 @@ val escapedPublicBaseUrl = configuredPublicBaseUrl.replace("\\", "\\\\").replace
 val pslinkTvReceiverAssets = layout.buildDirectory.dir("generated/pslinkTvReceiverAssets")
 val syncPsLinkTvReceiverAssets = tasks.register<org.gradle.api.tasks.Sync>("syncPsLinkTvReceiverAssets") {
     from("../receivers/web") {
-        include("index.html", "app.css", "app.js", "pslink-client.js", "media-player.js")
+        include("index.html", "app.css", "app.js", "pslink-client.js", "media-player.js", "receiver-capabilities.js")
         into("pslink-tv")
     }
     from("../receivers/web/vendor") {

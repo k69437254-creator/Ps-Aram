@@ -82,7 +82,8 @@ assert "aarch64-linux-android" in workflow
 assert "probe" in workflow.lower()
 assert "com.xstreaming.nano.NanoRustBridge" in proguard
 
-assert "Xbox Remote Play غير متاح حاليًا" in platform
+assert "Xbox Remote Play — تسجيل الدخول والاتصال" in platform
+assert "XboxRemotePlayActivity::class.java" in platform
 assert "فحص تحميل محرك Xbox الداخلي" in platform
 
 print("Xbox Nano POC source contracts passed.")

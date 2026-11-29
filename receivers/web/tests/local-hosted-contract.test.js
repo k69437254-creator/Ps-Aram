@@ -21,14 +21,18 @@ const translationLayout = read("mobile/src/main/res/layout/activity_translation.
 
 assert.ok(activity.includes("PhoneReceiverServer.localWebReceiverUrl()"),
   "The phone UI must display the browser receiver URL, including its /tv path");
-assert.ok(activity.includes("متصفح Internet في تلفاز Samsung"),
-  "The phone UI must tell users to open Samsung Internet");
+assert.ok(activity.includes("مستقبل المتصفح الموحد"),
+  "The phone UI must describe the unified browser receiver");
+assert.ok(activity.includes("متصفح التلفاز المتوافق"),
+  "The phone UI must direct users to a compatible TV browser");
+assert.ok(!activity.includes("متصفح Internet في تلفاز Samsung"),
+  "The phone UI must not describe Samsung as the only browser target");
 assert.ok(!activity.includes("أدخل العنوان والرمز في تطبيق PS Link على التلفاز"),
   "The Samsung browser route must not instruct users to open a TV app");
 assert.ok(!activity.includes("استقبال Tizen / webOS من الهاتف"),
   "The Samsung browser route must not be mislabeled as Tizen/webOS");
-assert.ok(translationLayout.includes("افتح رابط الهاتف في متصفح Samsung"),
-  "The initial screen-stream status must explain the Samsung browser flow");
+assert.ok(translationLayout.includes("افتح رابط الهاتف في متصفح التلفاز المتوافق"),
+  "The initial screen-stream status must explain the unified browser flow");
 assert.ok(server.includes('"http://$it:${PsLinkProtocol.PORT}/tv"'),
   "The displayed browser URL must point to the phone-hosted /tv route");
 
@@ -40,6 +44,7 @@ for (const route of [
   'get("/tv/app.js")',
   'get("/tv/pslink-client.js")',
   'get("/tv/media-player.js")',
+  'get("/tv/receiver-capabilities.js")',
   'get("/tv/vendor/hls.min.js")',
   'get("/shared/pslink-spatial-captions.js")',
   'get("/shared/tv-remote.js")'
@@ -60,13 +65,16 @@ assert.match(gradle, /syncPsLinkTvReceiverAssets/);
 assert.match(gradle, /assets\.srcDir\(pslinkTvReceiverAssets\)/);
 assert.match(gradle, /from\("\.\.\/receivers\/web"\)/);
 assert.match(gradle, /from\("\.\.\/receivers\/shared"\)/);
+assert.match(gradle, /receiver-capabilities\.js/);
 assert.match(service, /webReceiverAssets\s*=\s*loadWebReceiverAssets\(\)/);
+assert.match(service, /"receiver-capabilities\.js"\s+to\s+"pslink-tv\/receiver-capabilities\.js"/);
 assert.match(service, /assets\.open\(assetPath\)/);
 assert.match(service, /PhoneReceiverServer\.localWebReceiverUrl\(\)/);
 
 assert.match(app, /hostInput\.value\s*=\s*window\.location\.hostname/);
 assert.match(html, /src="\.\.\/shared\/pslink-spatial-captions\.js"/);
 assert.match(html, /src="\.\.\/shared\/tv-remote\.js"/);
+assert.match(html, /src="receiver-capabilities\.js"/);
 
 for (const asset of [
   "receivers/web/index.html",
@@ -74,6 +82,7 @@ for (const asset of [
   "receivers/web/app.js",
   "receivers/web/pslink-client.js",
   "receivers/web/media-player.js",
+  "receivers/web/receiver-capabilities.js",
   "receivers/web/vendor/hls.min.js",
   "receivers/shared/pslink-spatial-captions.js",
   "receivers/shared/tv-remote.js"

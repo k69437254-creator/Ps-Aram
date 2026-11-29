@@ -42,3 +42,27 @@ node receivers/web/tests/receiver.test.js
 node receivers/web/tests/hls-integration.test.js
 node receivers/web/tests/local-hosted-contract.test.js
 ```
+
+<!-- PSLINK_UNIFIED_BROWSER_RECEIVER_V1 -->
+## Unified browser-first TV path
+
+The canonical end-user receiver is this directory and is hosted by PS Mobile at:
+
+`http://<PHONE-IP>:8765/tv`
+
+Use this same phone-hosted URL from Samsung Internet, the LG TV browser, Fire TV Silk,
+Microsoft Edge on Xbox, or a compatible browser installed on Android TV / Google TV.
+The TV and phone must be on the same trusted local network. Start screen streaming in
+PS Mobile first, then open the URL and enter the six-digit pairing code shown by the phone.
+The phone page auto-detects its local host, so the TV user does not need to type the phone IP.
+
+`receiver-capabilities.js` reports the browser family and a preliminary WebSocket/HLS
+capability check. The check is advisory, not a model certification. `media-player.js`
+selects native HLS when the browser advertises it and otherwise attempts the bundled HLS.js
+path when Media Source Extensions are supported. Codec support, audio, synchronization,
+remote navigation and sustained playback still require testing on the exact device/firmware.
+
+Roku remains a separate SceneGraph/BrightScript receiver because Roku devices do not expose
+a general-purpose web browser. Existing Tizen AVPlay, webOS and Android TV native targets are
+kept as optional compatibility/fallback implementations; this update does not delete them
+or claim that browser playback has passed physical-device validation.
