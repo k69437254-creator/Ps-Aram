@@ -265,14 +265,18 @@ class PlatformHubActivity : AppCompatActivity() {
             openReceiverTools()
         }
 
+        button(root, "Xbox Remote Play — تسجيل الدخول والاتصال", true) {
+            startActivity(Intent(this, XboxRemotePlayActivity::class.java))
+        }
+
         button(root, "فحص تحميل محرك Xbox الداخلي") {
             startActivity(Intent(this, XboxNanoEngineProbeActivity::class.java))
         }
 
         info(
             root,
-            "Xbox Remote Play غير متاح حاليًا",
-            "لا يحتوي PS Mobile حاليًا على محرك Xbox Remote Play يتيح للهاتف الاتصال بجهاز Xbox وتشغيل ألعابه. لن يُعرض اتصال وهمي.",
+            "حالة تكامل Xbox Remote Play",
+            "أضيف مسار تسجيل Microsoft واكتشاف أجهزة Xbox وجسر بث Rust والصوت والصورة والتحكم. يحتاج التشغيل الفعلي إلى بناء المكتبة وتثبيت التطبيق واختباره على جهاز Xbox حقيقي.",
             warning
         )
 

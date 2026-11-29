@@ -66,6 +66,19 @@
             android:exported="false" />
 
         <activity
+            android:name="com.pslink.mobile.XboxRemotePlayActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:screenOrientation="landscape">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="ms-xal-000000004c20a908" android:host="auth" />
+            </intent-filter>
+        </activity>
+
+        <activity
             android:name="com.pslink.mobile.PlatformHubActivity"
             android:exported="true">
             <intent-filter>

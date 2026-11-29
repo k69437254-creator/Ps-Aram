@@ -82,6 +82,9 @@ jobs:
       - name: Verify Xbox Nano JNI probe contracts
         run: bash scripts/check-xbox-native-poc.sh
 
+      - name: Verify Xbox Remote Play integration contracts
+        run: bash scripts/check-xbox-remote-play.sh
+
       - name: Static source and PS5 integration checks
         run: bash scripts/check-source.sh
 
