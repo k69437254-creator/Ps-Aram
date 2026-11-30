@@ -57,7 +57,8 @@ assert 'm.task.error = ""' in scene
 
 
 # Task.control is write-only; task execution must be inspected through state.
-assert 'if m.task.state = "run" then return' in scene
+assert 'if m.task.state = "run" then' in scene
+assert 'm.restartWhenStopped = true' in scene
 assert 'if m.task.control = "RUN" then return' not in scene
 
 assert pair.count('m.top.state = "run"') == 4
@@ -83,3 +84,27 @@ assert 'm.subtitleTimer.control = "stop"' in back_handler
 assert 'm.player.control = "stop"' in back_handler
 
 print("PASS: Roku secure-proxy and legacy-LAN source-contract checks.")
+
+# Runtime pairing setup must not depend on editing a packaged JSON file.
+main_source = (root / "receivers/roku/source/main.brs").read_text()
+assert 'roRegistrySection", "PSLinkSettings"' in main_source
+assert 'scene.callFunc("startPairing")' in main_source
+assert '<function name="startPairing" />' in (root / "receivers/roku/source/MainScene.xml").read_text()
+assert 'StandardKeyboardDialog' in scene
+assert 'keyboardDomain = "numeric"' in scene
+assert 'hostWriteOk = settings.Write("phoneHost", m.pendingPhoneHost)' in scene
+assert 'codeWriteOk = settings.Write("pairingCode", code)' in scene
+assert 'if not hostWriteOk or not codeWriteOk or not flushOk then' in scene
+assert 'settings.Flush()' in scene
+assert 'function normalizePhoneHost(input as Dynamic)' in scene
+assert 'if key = "Options" or key = "options" then' in scene
+assert 'm.task.observeField("state", "onPairingTaskState")' in scene
+
+# Both task and scene reject non-HLS paths, query strings and fragments.
+for source in (pair, scene):
+    assert 'Left(lowerPath, 5) <> "/hls/"' in source
+    assert 'Right(lowerPath, 10) <> "index.m3u8"' in source
+    assert 'Instr(1, url, "?") > 0' in source
+    assert 'Instr(1, url, "#") > 0' in source
+
+print("PASS: Roku runtime setup, persistent pairing and strict HLS source contracts.")

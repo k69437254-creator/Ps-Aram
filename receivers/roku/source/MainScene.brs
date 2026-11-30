@@ -3,12 +3,13 @@ sub init()
     m.player = m.top.findNode("player")
     m.player.observeField("state", "onPlayerState")
 
-    m.top.observeField("phoneHost", "startPairing")
-    m.top.observeField("pairingCode", "startPairing")
+    m.setupActive = false
+    m.restartWhenStopped = false
 
     m.task = CreateObject("roSGNode", "PairingTask")
     m.task.observeField("url", "onStreamUrl")
     m.task.observeField("error", "onPairingError")
+    m.task.observeField("state", "onPairingTaskState")
 
     m.subtitleLabel = m.top.findNode("subtitle")
     m.subtitleTimer = m.top.findNode("subtitleTimer")
@@ -19,21 +20,24 @@ sub init()
     m.subtitleTask.observeField("subtitle", "onSubtitlePacket")
 end sub
 
-sub startPairing()
-    host = m.top.phoneHost
+function startPairing()
+    host = normalizePhoneHost(m.top.phoneHost)
     code = m.top.pairingCode
 
-    if host = invalid or code = invalid then return
-    if host = "" then
-        m.status.text = "أدخل عنوان IP الهاتف في receiver-config.json"
-        return
-    end if
-    if not isSixDigitCode(code) then
-        m.status.text = "رمز الاقتران يجب أن يتكون من 6 أرقام"
+    if host = invalid or not isSixDigitCode(code) then
+        if not m.setupActive then showConnectionSetup()
         return
     end if
 
-    if m.task.state = "run" then return
+    if host <> m.top.phoneHost then m.top.phoneHost = host
+
+    if m.task.state = "run" then
+        m.restartWhenStopped = true
+        m.task.control = "STOP"
+        m.status.text = "جارٍ إيقاف الاتصال السابق لتطبيق الإعدادات الجديدة..."
+        return
+    end if
+    m.restartWhenStopped = false
 
     ' Stop any previous playback and subtitle polling before a new session.
     if m.player <> invalid then m.player.control = "stop"
@@ -49,6 +53,13 @@ sub startPairing()
     m.task.host = host
     m.task.code = code
     m.task.control = "RUN"
+end function
+
+sub onPairingTaskState()
+    if m.restartWhenStopped and m.task.state <> "run" then
+        m.restartWhenStopped = false
+        startPairing()
+    end if
 end sub
 
 sub onStreamUrl()
@@ -126,8 +137,151 @@ sub onSubtitleTimeout()
     m.subtitleLabel.text = ""
 end sub
 
+sub showConnectionSetup()
+    if m.setupActive then return
+    m.setupActive = true
+    m.status.text = "أدخل عنوان الهاتف ورمز الاقتران. اضغط Options لاحقًا لتغيير الإعدادات."
+    showPhoneHostDialog()
+end sub
+
+sub showPhoneHostDialog()
+    m.hostDialog = CreateObject("roSGNode", "StandardKeyboardDialog")
+    if m.hostDialog = invalid then
+        m.setupActive = false
+        m.status.text = "تعذر فتح لوحة إدخال عنوان الهاتف."
+        return
+    end if
+
+    m.hostDialog.title = "عنوان هاتف PS Link"
+    m.hostDialog.message = ["أدخل IP الهاتف مثل 192.168.1.20، أو رابط WSS موثوقًا. يمكن إدخال رابط الهاتف /tv كاملًا أيضًا."]
+    m.hostDialog.keyboardDomain = "generic"
+    m.hostDialog.text = m.top.phoneHost
+    m.hostDialog.buttons = ["متابعة", "إلغاء"]
+    m.hostDialog.observeFieldScoped("buttonSelected", "onPhoneHostDialogSelected")
+    m.top.dialog = m.hostDialog
+end sub
+
+sub onPhoneHostDialogSelected()
+    if m.hostDialog = invalid then return
+    if m.hostDialog.buttonSelected <> 0 then
+        m.setupActive = false
+        m.status.text = "أُلغي الإعداد. اضغط Options لإعادة المحاولة."
+        return
+    end if
+
+    host = normalizePhoneHost(m.hostDialog.text)
+    if host = invalid then
+        m.setupActive = false
+        m.status.text = "عنوان الهاتف غير صالح. استخدم IP مثل 192.168.1.20 أو wss://host موثوقًا، ثم اضغط Options."
+        return
+    end if
+
+    m.pendingPhoneHost = host
+    showPairingCodeDialog()
+end sub
+
+sub showPairingCodeDialog()
+    m.codeDialog = CreateObject("roSGNode", "StandardKeyboardDialog")
+    if m.codeDialog = invalid then
+        m.setupActive = false
+        m.status.text = "تعذر فتح لوحة إدخال رمز الاقتران."
+        return
+    end if
+
+    m.codeDialog.title = "رمز اقتران PS Link"
+    m.codeDialog.message = ["أدخل الرمز المكوّن من ستة أرقام الظاهر على الهاتف."]
+    m.codeDialog.keyboardDomain = "numeric"
+    m.codeDialog.text = m.top.pairingCode
+    m.codeDialog.buttons = ["حفظ والاتصال", "إلغاء"]
+    m.codeDialog.observeFieldScoped("buttonSelected", "onPairingCodeDialogSelected")
+    m.top.dialog = m.codeDialog
+end sub
+
+sub onPairingCodeDialogSelected()
+    if m.codeDialog = invalid then return
+    if m.codeDialog.buttonSelected <> 0 then
+        m.setupActive = false
+        m.status.text = "أُلغي الإعداد. اضغط Options لإعادة المحاولة."
+        return
+    end if
+
+    code = m.codeDialog.text
+    if not isSixDigitCode(code) then
+        m.setupActive = false
+        m.status.text = "رمز الاقتران يجب أن يتكون من ستة أرقام إنجليزية. اضغط Options لإعادة المحاولة."
+        return
+    end if
+
+    settings = CreateObject("roRegistrySection", "PSLinkSettings")
+    if settings = invalid then
+        m.setupActive = false
+        m.status.text = "تعذر إنشاء مساحة حفظ إعدادات Roku."
+        return
+    end if
+
+    hostWriteOk = settings.Write("phoneHost", m.pendingPhoneHost)
+    codeWriteOk = settings.Write("pairingCode", code)
+    flushOk = settings.Flush()
+    if not hostWriteOk or not codeWriteOk or not flushOk then
+        m.setupActive = false
+        m.status.text = "تعذر حفظ الإعدادات على جهاز Roku. تحقق من مساحة التخزين ثم أعد المحاولة."
+        return
+    end if
+
+    m.top.phoneHost = m.pendingPhoneHost
+    m.top.pairingCode = code
+    m.setupActive = false
+    m.status.text = "حُفظت الإعدادات على جهاز Roku. جارٍ الاتصال..."
+    startPairing()
+end sub
+
+function normalizePhoneHost(input as Dynamic) as Dynamic
+    if input = invalid then return invalid
+    value = Trim(input.ToStr())
+    if value = "" or Len(value) > 512 then return invalid
+
+    ' Accept the phone's displayed local URL and convert it to the host used
+    ' by the Roku receiver protocol (which appends port 8765 itself).
+    if Left(LCase(value), 7) = "http://" then
+        remainder = Mid(value, 8)
+        pathStart = Instr(1, remainder, "/")
+        if pathStart > 0 then
+            path = Mid(remainder, pathStart)
+            if path <> "/tv" and path <> "/" then return invalid
+            authority = Left(remainder, pathStart - 1)
+        else
+            authority = remainder
+        end if
+        if Right(authority, 5) = ":8765" then
+            authority = Left(authority, Len(authority) - 5)
+        end if
+        value = authority
+    end if
+
+    if Left(LCase(value), 6) = "wss://" then
+        authority = secureProxyAuthority(value)
+        if authority = invalid then return invalid
+        return "wss://" + authority
+    end if
+
+    if Len(value) > 253 then return invalid
+    if Instr(1, value, "://") > 0 or Instr(1, value, "/") > 0 or Instr(1, value, "?") > 0 or Instr(1, value, "#") > 0 or Instr(1, value, "@") > 0 or Instr(1, value, ":") > 0 then return invalid
+    if Left(value, 1) = "." or Right(value, 1) = "." or Left(value, 1) = "-" or Right(value, 1) = "-" or Instr(1, value, "..") > 0 then return invalid
+
+    allowed = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.-"
+    for i = 1 to Len(value)
+        if Instr(1, allowed, Mid(value, i, 1)) = 0 then return invalid
+    end for
+    return value
+end function
+
 function onKeyEvent(key as String, press as Boolean) as Boolean
     if not press then return false
+
+    if key = "Options" or key = "options" then
+        showConnectionSetup()
+        return true
+    end if
 
     if key = "Back" or key = "back" then
         if m.task <> invalid then
@@ -194,8 +348,7 @@ function isSixDigitCode(code as Dynamic) as Boolean
 end function
 
 function isValidStreamUrl(url as Dynamic) as Boolean
-    if url = invalid then return false
-    if Len(url) < 20 or Len(url) > 2048 then return false
+    if url = invalid or Len(url) < 20 or Len(url) > 2048 then return false
 
     lowerUrl = LCase(url)
     if Instr(1, url, " ") > 0 or Instr(1, url, Chr(9)) > 0 then return false
@@ -218,7 +371,7 @@ function isValidStreamUrl(url as Dynamic) as Boolean
 
     path = Mid(remainder, pathStart)
     lowerPath = LCase(path)
-    ' Accept any HLS playlist path (.m3u8 or .m3u) under any path, not just /hls/index.m3u8
-    if Right(lowerPath, 5) <> ".m3u8" and Right(lowerPath, 4) <> ".m3u" then return false
+    if Left(lowerPath, 5) <> "/hls/" then return false
+    if Right(lowerPath, 10) <> "index.m3u8" then return false
     return true
 end function

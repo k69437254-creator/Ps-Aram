@@ -14,7 +14,7 @@ Target matrix
 | Samsung TV (end users) | Built-in Internet browser | Phone-hosted PS Link receiver over local Wi-Fi; no WGT installation |
 | Samsung Tizen WGT | Tizen Web application / AVPlay | Development/test artifact; Samsung signing and device validation pending |
 | LG webOS | webOS application / HTML media | HLS playback adapter; vendor package/device validation pending |
-| Roku | SceneGraph / BrightScript | HLS video and subtitle prototype; audio/device validation pending |
+| Roku | SceneGraph / BrightScript | HLS video and subtitle receiver; on-device pairing setup; developer-mode ZIP package workflow; audio/device validation pending |
 | Web browser | Browser application | WebSocket, HLS and binary media client |
 | Xbox Edge | Browser receiver | Edge-compatible web receiver; not a native Xbox application |
 
@@ -181,3 +181,47 @@ source tests.
 <!-- /PSLINK_PLATFORM_COMPLETION_DOCS_V1 -->
 
 <!-- PSLINK_REMAINING_REPAIRS_V3_HLS_AUDIO_PATH -->
+
+
+### Roku developer installation package
+
+Run `bash scripts/build_roku_package.sh` to create a Roku developer-sideload ZIP
+under `build/roku-package/`. The packager stages SceneGraph XML components and
+their BrightScript files in the Roku-required top-level `components/` directory,
+while keeping the channel entry point and empty default configuration under
+`source/`. The first launch asks for the phone address and six-digit pairing
+code using the Roku on-screen keyboard; the settings are saved in the Roku
+channel registry and can be changed with the Options remote key.
+
+The ZIP is for installation through the Development Application Installer while
+the Roku device is in developer mode. It is not a signed/encrypted Streaming
+Store `.pkg`; Roku's device-side Application Packager is required for that
+separate distribution package. Audio playback and physical-device behavior
+remain acceptance items, not claims made by the ZIP build.
+
+<!-- PSLINK_UNIFIED_BROWSER_RECEIVER_V1 -->
+## Unified browser-first delivery (current recommended user path)
+
+PS Mobile hosts one canonical TV receiver from `receivers/web` at
+`http://<PHONE-IP>:8765/tv` while screen streaming is active. This is the default
+installation-free route for Samsung Internet, LG webOS browser, Fire TV Silk,
+Xbox Microsoft Edge, and Android TV / Google TV devices that already have a
+compatible browser. No PS-Link application package is required on those screens
+when their browser passes the media compatibility check.
+
+The same PS Link v2 pairing, WebSocket control channel, HLS stream endpoint,
+subtitle/caption handling and remote-navigation layer are shared by this route.
+A runtime capability report chooses native HLS or HLS.js where available. It is
+only a preliminary browser check; exact model/firmware, audio, A/V sync, remote
+keys and long-session behavior remain device acceptance tests.
+
+**Exceptions and fallbacks:** Roku remains a native SceneGraph/BrightScript
+receiver. Android TV / Google TV require a compatible browser to be present;
+this project does not silently install one. Existing Android TV, Google TV,
+Fire TV, Tizen AVPlay and webOS native receiver sources are retained as optional
+fallback/development targets until the browser path is accepted on physical
+hardware. Do not remove their packages or advertise universal support based on
+source tests alone.
+
+See `platforms/browser-receiver-matrix.json` and
+`docs/UNIFIED_BROWSER_RECEIVER_AR.md` for the delivery matrix and validation gates.

@@ -112,11 +112,24 @@ attached. Do not infer device support from source-level or Node tests.
 
 ### Roku
 
-- [ ] Package is prepared and installed.
-- [ ] Pairing works with the actual phone address and code.
-- [ ] HLS video playback works.
-- [ ] Subtitle polling and display work.
-- [ ] Reconnection and long-session behavior are checked.
+- [ ] Build the developer-sideload ZIP and validate its root `manifest`,
+      `source/`, and top-level `components/` layout.
+- [ ] Enable Roku developer mode and install the ZIP through the Development
+      Application Installer.
+- [ ] Enter the phone's displayed `/tv` URL or a trusted WSS origin on the Roku
+      screen, then enter the six-digit pairing code.
+- [ ] Restart the Roku channel and confirm saved connection settings persist.
+- [ ] Change settings through the Options remote key and confirm the receiver
+      stops the prior session before reconnecting.
+- [ ] Verify HLS video playback and test AAC audio separately.
+- [ ] Verify subtitle polling/display, back navigation, reconnect, and a
+      sustained session.
+- [ ] Record Roku model, Roku OS version, phone model, Android version and
+      network topology in the device-validation record.
+
+The ZIP is a developer-mode sideload artifact. A signed/encrypted Roku
+Streaming Store `.pkg` must be generated with the Application Packager on a
+linked Roku development device.
 
 ### Xbox Edge
 

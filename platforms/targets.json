@@ -108,15 +108,15 @@
       "id": "roku",
       "name": "Roku",
       "technology": "SceneGraph and BrightScript",
-      "state": "prototype",
+      "state": "package-candidate",
       "validation": {
-        "sourceImplementation": "prototype",
-        "automatedTests": "pairing and HLS source-contract tests passed; package and device pending",
-        "packageBuilt": "not-tested",
-        "packageSigned": "not-tested",
-        "installable": "not-tested",
+        "sourceImplementation": "SceneGraph HLS receiver with on-device connection setup, persistent registry settings, and strict HLS URL validation",
+        "automatedTests": "Roku source-contract and ZIP package validation added; CI run pending",
+        "packageBuilt": "not-yet-built-on-this-update",
+        "packageSigned": "developer-sideload ZIP only; signed/encrypted Streaming Store package requires Roku device-side Application Packager",
+        "installable": "developer-mode sideload ZIP candidate; installation not yet performed",
         "physicalDevice": "not-tested",
-        "fullMediaPath": "video-only-path-described; device-validation-pending",
+        "fullMediaPath": "HLS video and subtitle source path present; audio playback and device compatibility pending",
         "audioVideoSync": "not-validated-on-device",
         "longDurationStability": "not-tested"
       }
@@ -281,18 +281,18 @@
       "physicalDeviceEvidence": "NOT_TESTED"
     },
     "roku": {
-      "sourceComplete": "PARTIAL",
-      "buildPassed": "NOT_BUILT",
-      "unitTestsPassed": "PASS_CONTRACT_ONLY",
+      "sourceComplete": "IMPROVED_CANDIDATE",
+      "buildPassed": "PENDING_CI",
+      "unitTestsPassed": "SOURCE_CONTRACT_ADDED_NOT_RUN_ON_THIS_HEAD",
       "integrationTestsPassed": "NOT_TESTED",
-      "packageVerified": "NOT_BUILT",
+      "packageVerified": "PENDING_CI_ZIP_VALIDATION",
       "installVerified": "NOT_TESTED",
-      "pairingPassed": "PASS_CONTRACT_ONLY",
-      "videoPassed": "NOT_TESTED_ON_DEVICE",
+      "pairingPassed": "SOURCE_PATH_ONLY",
+      "videoPassed": "NOT_TESTED",
       "audioPassed": "NOT_TESTED",
       "avSyncPassed": "NOT_TESTED",
       "longSessionStabilityPassed": "NOT_TESTED",
-      "securityReviewPassed": "PARTIAL_WSS_PROXY_NOT_END_TO_END_TLS",
+      "securityReviewPassed": "PARTIAL_WSS_TRUSTED_PROXY_OR_TRUSTED_LAN",
       "physicalDeviceEvidence": "NOT_TESTED"
     },
     "web": {

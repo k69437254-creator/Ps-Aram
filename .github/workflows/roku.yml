@@ -1,0 +1,56 @@
+name: PS Link Roku developer package
+
+on:
+  push:
+    branches:
+      - feature/platform-completion-pack
+    paths:
+      - "receivers/roku/**"
+      - "scripts/build_roku_package.sh"
+      - "scripts/validate_roku_package.py"
+      - ".github/workflows/roku.yml"
+  pull_request:
+    paths:
+      - "receivers/roku/**"
+      - "scripts/build_roku_package.sh"
+      - "scripts/validate_roku_package.py"
+      - ".github/workflows/roku.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-roku-sideload:
+    name: Validate and package Roku developer ZIP
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install ZIP tooling
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes zip
+
+      - name: Run Roku source-contract tests
+        run: python3 receivers/roku/tests/receiver_contract.test.py
+
+      - name: Build and validate developer-sideload ZIP
+        run: bash scripts/build_roku_package.sh
+
+      - name: Upload Roku install package and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: PS-Link-Roku-Developer-Sideload
+          path: |
+            build/roku-package/*.zip
+            build/roku-package/*.zip.sha256
+          if-no-files-found: error
+          retention-days: 14

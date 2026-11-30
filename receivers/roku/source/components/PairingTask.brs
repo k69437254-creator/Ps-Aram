@@ -175,7 +175,9 @@ function isValidStreamUrl(url as Dynamic) as Boolean
     authority = Left(remainder, pathStart - 1)
     if authority = "" then return false
 
-    lowerPath = LCase(Mid(remainder, pathStart))
-    if Right(lowerPath, 5) <> ".m3u8" and Right(lowerPath, 4) <> ".m3u" then return false
+    path = Mid(remainder, pathStart)
+    lowerPath = LCase(path)
+    if Left(lowerPath, 5) <> "/hls/" then return false
+    if Right(lowerPath, 10) <> "index.m3u8" then return false
     return true
 end function
