@@ -91,10 +91,18 @@ class HlsAudioRepairContracts(unittest.TestCase):
         close = publisher.split("private fun closeSegment()", 1)[1].split(
             "private fun writePlaylist", 1
         )[0]
-        self.assertLess(
-            close.index("writePlaylist(endList = false)"),
-            close.index("it.name !in retainedNames")
-        )
+        # The publisher now keeps a bounded grace tail for TV clients that
+        # fetched the previous playlist. Verify the actual order and policy:
+        # publish first, then sort segment files newest-first, retain
+        # windowSize + 3, and only then delete expired files.
+        self.assertIn("private val segmentRetentionCount = windowSize + 3", publisher)
+        publish_at = close.index("writePlaylist(endList = false)")
+        sort_at = close.index("?.sortedByDescending { it.first }")
+        retain_at = close.index("?.drop(segmentRetentionCount)")
+        delete_at = close.index("?.forEach { (_, expired) -> expired.delete() }")
+        self.assertLess(publish_at, sort_at)
+        self.assertLess(sort_at, retain_at)
+        self.assertLess(retain_at, delete_at)
 
     def test_phone_receiver_uses_explicit_https_public_base_url(self):
         phone = self.read("mobile/src/main/java/com/pslink/mobile/capture/PhoneReceiverServer.kt")
