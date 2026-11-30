@@ -45,8 +45,9 @@ HlsAdapterDouble.prototype.on = function (name, callback) {
 };
 HlsAdapterDouble.prototype.destroy = function () { this.destroyed = true; };
 context.Hls = HlsAdapterDouble;
+let nativeHlsAdvertised = false;
 const video = {
-  canPlayType: function () { return ""; },
+  canPlayType: function () { return nativeHlsAdvertised ? "maybe" : ""; },
   errorListeners: [],
   addEventListener: function (name, callback) {
     if (name === "error") this.errorListeners.push(callback);
@@ -81,6 +82,21 @@ assert.ok(secondPlayer.hls);
 assert.notEqual(secondPlayer.hls, previous);
 assert.equal(previous.destroyed, true);
 secondPlayer.stop();
+
+// A VIDAA-class browser may advertise native HLS and still fail to decode a
+// particular H.264/AAC stream. The adapter must retry through HLS.js/MSE once.
+nativeHlsAdvertised = true;
+const nativeFallbackPlayer = context.PSLinkMediaPlayer();
+nativeFallbackPlayer.start(validUrl);
+assert.equal(nativeFallbackPlayer.mode, "native");
+assert.equal(nativeFallbackPlayer.hls, null);
+const nativeErrorHandler = video.errorListeners[video.errorListeners.length - 1];
+nativeErrorHandler();
+assert.equal(nativeFallbackPlayer.mode, "hlsjs");
+assert.ok(nativeFallbackPlayer.hls, "native HLS failure must allocate HLS.js fallback");
+assert.equal(nativeFallbackPlayer.hls.loaded, validUrl);
+nativeFallbackPlayer.stop();
+nativeHlsAdvertised = false;
 
 // Partial HLS initialization failures must clean up all allocated resources.
 for (const stage of ["loadSource", "attachMedia", "on"]) {

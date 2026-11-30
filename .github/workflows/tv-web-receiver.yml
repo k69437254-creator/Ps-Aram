@@ -9,6 +9,7 @@ on:
     paths:
       - 'receivers/web/**'
       - 'receivers/shared/**'
+      - 'receivers/platform-tests/vidaa.test.js'
       - 'receivers/xbox-edge/**'
       - 'platforms/browser-receiver-matrix.json'
       - 'docs/UNIFIED_BROWSER_RECEIVER_AR.md'
@@ -23,6 +24,7 @@ on:
     paths:
       - 'receivers/web/**'
       - 'receivers/shared/**'
+      - 'receivers/platform-tests/vidaa.test.js'
       - 'receivers/xbox-edge/**'
       - 'platforms/browser-receiver-matrix.json'
       - 'docs/UNIFIED_BROWSER_RECEIVER_AR.md'
@@ -65,3 +67,4 @@ jobs:
           node --check receivers/web/receiver-capabilities.js
           node receivers/web/tests/capabilities.test.js
           node receivers/web/tests/unified-browser-contract.test.js
+          node receivers/platform-tests/vidaa.test.js

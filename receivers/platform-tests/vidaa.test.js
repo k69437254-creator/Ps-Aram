@@ -2,7 +2,10 @@
 "use strict";
 
 var assert = require("assert");
+var fs = require("fs");
+var path = require("path");
 var capabilities = require("../web/receiver-capabilities.js");
+var repositoryRoot = path.resolve(__dirname, "../..");
 
 var hisenseVidaa9 = "Mozilla/5.0 (X11; Linux armv7l) AppleWebKit/537.36 " +
   "(KHTML, like Gecko) Chrome/111.0.5563.146 Safari/537.36 " +
@@ -42,5 +45,33 @@ assert.strictEqual(report.webSocket, true);
 assert.strictEqual(report.nativeHls, true);
 assert.strictEqual(report.canReceiveMedia, true);
 
-console.log("PS Link VIDAA User-Agent and browser capability tests passed.");
+var browserApp = fs.readFileSync(path.join(repositoryRoot, "receivers/web/app.js"), "utf8");
+assert.ok(browserApp.indexOf('receiverCapabilities.platform !== "vidaa-browser"') !== -1,
+  "VIDAA Back handling must be scoped to the detected VIDAA browser");
+assert.ok(browserApp.indexOf("keyCode === 8") !== -1,
+  "VIDAA VK_BACK_SPACE (keyCode 8) must be handled");
+assert.ok(browserApp.indexOf("isEditableTarget(document.activeElement)") !== -1,
+  "VIDAA Back must not close the hosted app while a form control is focused");
+assert.ok(browserApp.indexOf("window.close()") !== -1,
+  "VIDAA hosted-app Back handling must close the hosted window");
+
+var browserMatrix = JSON.parse(fs.readFileSync(
+  path.join(repositoryRoot, "platforms/browser-receiver-matrix.json"), "utf8"));
+var vidaaBrowserTarget = browserMatrix.platforms.filter(function (item) {
+  return item.id === "hisense-vidaa";
+})[0];
+assert.ok(vidaaBrowserTarget, "VIDAA must be present in the browser delivery matrix");
+assert.strictEqual(vidaaBrowserTarget.delivery, "browser");
+assert.strictEqual(vidaaBrowserTarget.receiver, "receivers/web");
+
+var targetMatrix = JSON.parse(fs.readFileSync(
+  path.join(repositoryRoot, "platforms/targets.json"), "utf8"));
+var vidaaTarget = targetMatrix.targets.filter(function (item) {
+  return item.id === "hisense-vidaa";
+})[0];
+assert.ok(vidaaTarget, "VIDAA must be present in the platform target list");
+assert.strictEqual(vidaaTarget.state, "compatibility-pending",
+  "source tests must not promote VIDAA to fully supported");
+
+console.log("PS Link VIDAA User-Agent, capability, and remote-Back contract tests passed.");
 console.log("Note: these tests do not verify VIDAA installation, HLS decoding, audio, remote keys, or physical-TV behavior.");

@@ -322,4 +322,69 @@ class HlsTransportStreamPublisherTest {
         )
     }
 
+
+
+    @Test
+    fun livePlaylistKeepsStableTargetDurationAndRetainsThreeGraceSegments() {
+        val video = javaClass.classLoader!!
+            .getResourceAsStream("fixtures/hls-single-idr.h264")!!
+            .use { it.readBytes() }
+        val output = File(
+            requireNotNull(System.getProperty("pslink.hls.test.outputDir")),
+            "stable-target-and-segment-grace"
+        )
+        output.deleteRecursively()
+        assertTrue(output.mkdirs() || output.isDirectory)
+
+        val publisher = HlsTransportStreamPublisher(
+            output,
+            segmentTargetUs = 500_000L,
+            windowSize = 2,
+            playlistRenamer = ::atomicRenameForJvm
+        )
+        publisher.start()
+
+        // First segment is short; the next is deliberately longer. A dynamic
+        // implementation would change TARGETDURATION from 1 to 2 mid-session.
+        publisher.writeAccessUnit(video, 0L, true)
+        publisher.writeAccessUnit(video, 200_000L, false)
+        publisher.writeAccessUnit(video, 600_000L, true)
+        val firstPlaylist = File(output, "index.m3u8").readText()
+        val targetPattern = Regex("(?m)^#EXT-X-TARGETDURATION:(\\d+)$")
+        val initialTarget = targetPattern.find(firstPlaylist)?.groupValues?.get(1)
+        assertEquals("3", initialTarget)
+
+        publisher.writeAccessUnit(video, 2_000_000L, false)
+        publisher.writeAccessUnit(video, 2_200_000L, true)
+        assertEquals(
+            "TARGETDURATION must not change after the playlist is published",
+            initialTarget,
+            targetPattern.find(File(output, "index.m3u8").readText())?.groupValues?.get(1)
+        )
+
+        var segmentStartUs = 2_200_000L
+        repeat(6) {
+            publisher.writeAccessUnit(video, segmentStartUs + 300_000L, false)
+            segmentStartUs += 600_000L
+            publisher.writeAccessUnit(video, segmentStartUs, true)
+        }
+        publisher.stop()
+
+        val finalPlaylist = File(output, "index.m3u8").readText()
+        assertEquals(
+            "TARGETDURATION must remain stable through sliding-window updates",
+            initialTarget,
+            targetPattern.find(finalPlaylist)?.groupValues?.get(1)
+        )
+        val advertised = Regex("(?m)^(pslink-segment-[0-9]{6}\\.ts)$")
+            .findAll(finalPlaylist).map { it.groupValues[1] }.toList()
+        assertEquals("Only the configured playlist window is advertised", 2, advertised.size)
+        advertised.forEach { name ->
+            assertTrue("Advertised segment must still exist: $name", File(output, name).isFile)
+        }
+        val onDisk = output.listFiles()!!.count {
+            it.name.matches(Regex("pslink-segment-[0-9]{6}\\.ts"))
+        }
+        assertEquals("Two advertised plus three grace segments must remain", 5, onDisk)
+    }
 }

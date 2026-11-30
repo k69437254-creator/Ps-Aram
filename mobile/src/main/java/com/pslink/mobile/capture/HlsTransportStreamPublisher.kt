@@ -29,6 +29,18 @@ class HlsTransportStreamPublisher(
     private val completed = java.util.ArrayDeque<Segment>()
     private val continuity = HashMap<Int, Int>()
     private var closed = false
+    // HLS requires TARGETDURATION to remain stable for a media-playlist lifetime.
+    // Two seconds of GOP/encoder margin cover the requested segment interval.
+    private val targetDurationSeconds = kotlin.math.ceil(
+        (segmentTargetUs + 2_000_000L).toDouble() / 1_000_000.0
+    ).toInt().coerceAtLeast(1)
+    // A client may still be fetching segments from the previous playlist.
+    private val segmentRetentionCount = windowSize + 3
+
+    init {
+        require(segmentTargetUs > 0L) { "HLS segment target must be positive" }
+        require(windowSize >= 1) { "HLS playlist window must contain at least one segment" }
+    }
 
     @Synchronized fun start() {
         check(!closed) { "Publisher already closed" }
@@ -105,13 +117,19 @@ class HlsTransportStreamPublisher(
             playlistReady = true
             // Publish the new playlist before deleting any segment it replaces.
             writePlaylist(endList = false)
-            val retainedNames = completed.mapTo(HashSet()) { it.name }
+            // Keep a bounded grace tail beyond the advertised playlist window.
+            // A TV may have fetched the preceding playlist and request an older
+            // segment after this playlist has already been atomically replaced.
+            val segmentPattern = Regex("pslink-segment-([0-9]{6})\\.ts")
             directory.listFiles()
-                ?.filter {
-                    it.name.matches(Regex("pslink-segment-[0-9]{6}\\.ts")) &&
-                        it.name !in retainedNames
+                ?.mapNotNull { candidate ->
+                    val sequence = segmentPattern.matchEntire(candidate.name)
+                        ?.groupValues?.get(1)?.toLongOrNull()
+                    sequence?.let { it to candidate }
                 }
-                ?.forEach { it.delete() }
+                ?.sortedByDescending { it.first }
+                ?.drop(segmentRetentionCount)
+                ?.forEach { (_, expired) -> expired.delete() }
             if (firstPlaylist) onPlaylistReady?.invoke()
         } else {
             file.delete()
@@ -120,13 +138,13 @@ class HlsTransportStreamPublisher(
 
     private fun writePlaylist(endList: Boolean) {
         if (completed.isEmpty()) return
-        val maxDurationSeconds = completed.maxOf { it.durationUs } / 1_000_000.0
-        val targetDuration = kotlin.math.ceil(maxDurationSeconds).toInt().coerceAtLeast(1)
+        // Do not recalculate TARGETDURATION from the sliding window: changing it
+        // during one live playlist violates the HLS media-playlist contract.
         val sequence = nextSequence - completed.size
         val body = buildString {
             append("#EXTM3U\n")
             append("#EXT-X-VERSION:3\n")
-            append("#EXT-X-TARGETDURATION:$targetDuration\n")
+            append("#EXT-X-TARGETDURATION:$targetDurationSeconds\n")
             append("#EXT-X-MEDIA-SEQUENCE:$sequence\n")
             append("#EXT-X-INDEPENDENT-SEGMENTS\n")
             completed.forEach { segment ->

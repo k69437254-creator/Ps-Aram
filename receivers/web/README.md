@@ -24,7 +24,7 @@ exposed to the public Internet.
 - `media-player.js`: HTML5 video playback with native-HLS and HLS.js paths.
 - `vendor/hls.min.js`: bundled HLS.js 1.5.13.
 - `../shared/pslink-spatial-captions.js`: spatial caption rendering.
-- `../shared/tv-remote.js`: directional/Enter remote navigation.
+- `../shared/tv-remote.js`: directional/Enter remote navigation; `app.js` also handles the VIDAA Back/Return key.
 
 ## Limitations and validation
 
@@ -51,7 +51,7 @@ The canonical end-user receiver is this directory and is hosted by PS Mobile at:
 `http://<PHONE-IP>:8765/tv`
 
 Use this same phone-hosted URL from Samsung Internet, the LG TV browser, Fire TV Silk,
-Microsoft Edge on Xbox, or a compatible browser installed on Android TV / Google TV.
+Microsoft Edge on Xbox, a compatible browser installed on Android TV / Google TV, or the VIDAA browser/Hosted Web App on supported Hisense VIDAA TVs.
 The TV and phone must be on the same trusted local network. Start screen streaming in
 PS Mobile first, then open the URL and enter the six-digit pairing code shown by the phone.
 The phone page auto-detects its local host, so the TV user does not need to type the phone IP.

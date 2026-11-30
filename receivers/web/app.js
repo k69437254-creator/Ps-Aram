@@ -292,6 +292,32 @@
 
   disconnectButton.addEventListener("click", disconnect);
 
+  function isEditableTarget(target) {
+    if (!target) return false;
+    var tag = String(target.tagName || "").toUpperCase();
+    return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" ||
+      target.isContentEditable === true;
+  }
+
+  // VIDAA's published remote map uses VK_BACK_SPACE (keyCode 8) for Back/Return.
+  // Do not swallow it while the virtual keyboard is editing a form field.
+  window.addEventListener("keydown", function (event) {
+    var key = event.key || "";
+    var keyCode = event.keyCode || event.which || 0;
+    var isBack = key === "Backspace" || key === "Back" ||
+      key === "BrowserBack" || key === "GoBack" ||
+      keyCode === 8 || keyCode === 461;
+
+    if (!isBack || !receiverCapabilities ||
+        receiverCapabilities.platform !== "vidaa-browser" ||
+        isEditableTarget(event.target) || isEditableTarget(document.activeElement)) return;
+
+    event.preventDefault();
+    if (typeof event.stopPropagation === "function") event.stopPropagation();
+    cleanupSession("تم فصل الاتصال؛ جارٍ إغلاق تطبيق VIDAA.", "info");
+    try { window.close(); } catch (ignore) {}
+  });
+
   window.addEventListener("keydown", function (event) {
     if ((event.key === "Escape" || event.keyCode === 27) && sessionActive) disconnect();
   });

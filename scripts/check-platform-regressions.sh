@@ -34,6 +34,7 @@ echo
 
 echo "===== RECEIVER BEHAVIOR REGRESSION TESTS ====="
 node receivers/platform-tests/platform-app.test.js
+node receivers/platform-tests/vidaa.test.js
 node receivers/web/tests/protocol.test.js
 node receivers/web/tests/receiver.test.js
 node receivers/web/tests/hls-integration.test.js

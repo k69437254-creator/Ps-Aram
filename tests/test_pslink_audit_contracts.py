@@ -4,7 +4,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 EXPECTED={
     "android-mobile","android-tv","google-tv","fire-tv","tizen",
-    "webos","roku","web","xbox-edge","playstation",
+    "webos","roku","web","xbox-edge","playstation","hisense-vidaa",
 }
 class Contracts(unittest.TestCase):
     def test_live_overlay_adds_ocr_timestamp_idempotently_at_any_indent(self):
@@ -82,7 +82,7 @@ class Contracts(unittest.TestCase):
         data=json.loads((ROOT/"platforms/targets.json").read_text(encoding="utf-8"))
         ids=[x["id"] for x in data["targets"]]
         self.assertEqual(set(ids),EXPECTED)
-        self.assertEqual(len(ids),10)
+        self.assertEqual(len(ids),len(EXPECTED))
 
     def test_acceptance_matrix_has_every_target_and_gate(self):
         data=json.loads((ROOT/"platforms/targets.json").read_text(encoding="utf-8"))
@@ -122,8 +122,9 @@ class Contracts(unittest.TestCase):
     def test_roku_validators_are_hls_scoped(self):
         for rel in ["receivers/roku/source/MainScene.brs","receivers/roku/source/components/PairingTask.brs"]:
             s=(ROOT/rel).read_text(encoding="utf-8")
-            # Relaxed HLS validation: accept any .m3u8/.m3u playlist path (not just /hls/index.m3u8)
-            for token in ['Right(lowerPath, 5) <> ".m3u8"','Right(lowerPath, 4) <> ".m3u"','Instr(1, url, "@") > 0','Instr(1, url, "?") > 0','Instr(1, url, "#") > 0']:
+            # PS Link phone server publishes one token-scoped HLS entry point.
+            # Keep the Roku validator aligned with that concrete /hls/.../index.m3u8 contract.
+            for token in ['Right(lowerPath, 10) <> "index.m3u8"','Instr(1, url, "@") > 0','Instr(1, url, "?") > 0','Instr(1, url, "#") > 0']:
                 self.assertIn(token,s)
 
 

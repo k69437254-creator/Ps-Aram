@@ -374,17 +374,17 @@
     }
   },
   "evidenceSummary": {
-    "headCommit": "e6e988e3a93c9eaa03be40ea6243940fae964a9d",
-    "androidWorkflowRun": "45504723970",
-    "androidWorkflowResult": "FAILURE_DURING_KOTLIN_COMPILE_BEFORE_APK; NO_WORKFLOW_FOR_UNPUSHED_WORKTREE_CHANGES",
+    "headCommit": "4f07baadf72d08ad2b0aba5459ed444237761e6e",
+    "androidWorkflowRun": "46425960451",
+    "androidWorkflowResult": "FAILURE_DURING_STATIC_SOURCE_CHECKS_BEFORE_ANDROID_BUILD; NO_APK_PRODUCED",
     "receiverWorkflowRuns": [
-      "45504723896",
-      "45504723947",
-      "45504723980"
+      "46425960222",
+      "46425960254",
+      "46425960344"
     ],
-    "receiverWorkflowResult": "PASS_AUTOMATED_TESTS_ONLY_ON_PREVIOUS_HEAD; CURRENT_WORKTREE_TESTS_PASS_LOCALLY",
+    "receiverWorkflowResult": "TV_WEB_RECEIVER_AND_TIZEN_WEBOS_CHECKS_PASSED; CROSS_PLATFORM_GATE_FAILED_THREE_AUDIT_CONTRACT_TESTS",
     "fullyAcceptedPlatforms": 0,
     "verifiedPlatformCompletionPercent": 0,
-    "calculation": "Fully accepted targets / 10; requires all applicable acceptance criteria including physical-device evidence."
+    "calculation": "Fully accepted targets / 11; requires all applicable acceptance criteria including physical-device evidence."
   }
 }
