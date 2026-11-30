@@ -171,6 +171,23 @@
         "audioVideoSync": "not-validated-on-device",
         "longDurationStability": "not-tested-on-device"
       }
+    },
+    {
+      "id": "hisense-vidaa",
+      "name": "Hisense VIDAA",
+      "technology": "VIDAA Hosted Web App using the canonical PS Link browser receiver (HTML5/JavaScript)",
+      "state": "compatibility-pending",
+      "validation": {
+        "sourceImplementation": "Reuses receivers/web with explicit VIDAA User-Agent detection and a hosted-app deployment guide; no native VIDAA binary package is produced",
+        "automatedTests": "PASS_VIDAA_USER_AGENT_TEST_AND_SHARED_RECEIVER_REGRESSION; physical-TV media/install validation still pending",
+        "packageBuilt": "not-applicable-hosted-web-app",
+        "packageSigned": "not-applicable-for-local-debug-deployment; official store distribution requires VIDAA partner onboarding",
+        "installable": "not-tested; depends on exact firmware and availability of the VIDAA debug deployment entry",
+        "physicalDevice": "not-tested",
+        "fullMediaPath": "not-validated-on-device",
+        "audioVideoSync": "not-validated",
+        "longDurationStability": "not-tested"
+      }
     }
   ],
   "acceptanceMatrixVersion": 2,
@@ -338,6 +355,21 @@
       "avSyncPassed": "NOT_TESTED",
       "longSessionStabilityPassed": "NOT_TESTED",
       "securityReviewPassed": "PARTIAL_ORIGIN_AND_RATE_LIMITING_NO_TLS_LISTENER",
+      "physicalDeviceEvidence": "NOT_TESTED"
+    },
+    "hisense-vidaa": {
+      "sourceComplete": "SHARED_BROWSER_RECEIVER_WITH_VIDAA_DETECTION",
+      "buildPassed": "NOT_APPLICABLE_HOSTED_WEB_APP",
+      "unitTestsPassed": "PASS_VIDAA_USER_AGENT_TEST_ONLY",
+      "integrationTestsPassed": "NOT_TESTED",
+      "packageVerified": "NOT_APPLICABLE",
+      "installVerified": "NOT_TESTED",
+      "pairingPassed": "NOT_TESTED",
+      "videoPassed": "NOT_TESTED",
+      "audioPassed": "NOT_TESTED",
+      "avSyncPassed": "NOT_TESTED",
+      "longSessionStabilityPassed": "NOT_TESTED",
+      "securityReviewPassed": "LOCAL_TRUSTED_LAN_ONLY; FIRMWARE_REVIEW_PENDING",
       "physicalDeviceEvidence": "NOT_TESTED"
     }
   },

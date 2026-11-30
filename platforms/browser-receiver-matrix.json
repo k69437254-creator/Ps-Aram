@@ -61,6 +61,14 @@
       "receiver": "receivers/roku",
       "nativeFallback": null,
       "validation": "developer sideload, pairing, HLS video/audio, captions and reconnect on physical Roku"
+    },
+    {
+      "id": "hisense-vidaa",
+      "delivery": "browser",
+      "entry": "VIDAA Hosted Web App tile via hisense://debug when available; built-in browser fallback",
+      "receiver": "receivers/web",
+      "nativeFallback": null,
+      "validation": "Exact TV model and VIDAA firmware; hosted-app/debug availability; PS Link v2 pairing, HLS video/audio, captions, remote keys, resume/reconnect and long-session stability on the physical TV"
     }
   ],
   "sharedCapabilities": [

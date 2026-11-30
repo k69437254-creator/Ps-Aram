@@ -5,6 +5,13 @@
 
   function detectPlatform(userAgent) {
     var ua = String(userAgent || "").toLowerCase();
+    /* PSLINK_VIDAA_UA_DETECTION_V1 */
+    if (ua.indexOf("vidaa/") !== -1 || /\bvidaa\b/.test(ua)) {
+      return { id: "vidaa-browser", label: "VIDAA browser" };
+    }
+    if (ua.indexOf("hisense") !== -1) {
+      return { id: "hisense-browser-unknown", label: "Hisense (OS unconfirmed)" };
+    }
     if (ua.indexOf("xbox") !== -1) return { id: "xbox-edge", label: "Xbox / Microsoft Edge" };
     if (ua.indexOf("web0s") !== -1 || ua.indexOf("webos") !== -1) return { id: "lg-webos-browser", label: "LG webOS browser" };
     if (ua.indexOf("tizen") !== -1) return { id: "samsung-tizen-browser", label: "Samsung Tizen browser" };

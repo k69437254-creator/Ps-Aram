@@ -17,6 +17,7 @@ Target matrix
 | Roku | SceneGraph / BrightScript | HLS video and subtitle receiver; on-device pairing setup; developer-mode ZIP package workflow; audio/device validation pending |
 | Web browser | Browser application | WebSocket, HLS and binary media client |
 | Xbox Edge | Browser receiver | Edge-compatible web receiver; not a native Xbox application |
+| Hisense VIDAA <!-- PSLINK_VIDAA_HOSTED_WEB_APP_V1 --> | VIDAA Hosted Web App (HTML5/JS) | Reuses `receivers/web`; debug-tile and physical-device validation pending |
 
 ## Samsung TV end-user setup (no WGT installation)
 
