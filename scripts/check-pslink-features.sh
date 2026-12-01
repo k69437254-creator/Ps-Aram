@@ -127,10 +127,19 @@ echo "PS Link translation, game-stream recording, audio-preserving trim and cont
 LIVE_TRANSLATOR="$ROOT/mobile/src/main/java/com/pslink/mobile/LiveGameTranslator.kt"
 TRANSLATION_ACTIVITY="$ROOT/mobile/src/main/java/com/pslink/mobile/TranslationActivity.kt"
 SCREENSHOT="$ROOT/mobile/src/main/java/com/pslink/mobile/PsLinkScreenshot.kt"
-[[ "$(grep -Fc 'tvClient?.sendCaptions(emptyList(), samplePtsNs, sessionId)' "$LIVE_TRANSLATOR")" -eq 3 ]] || {
-  echo "Expected one empty-caption clear packet per Arabic-OCR, Arabic-error and translated-OCR path." >&2
+# Validate all three live caption-clear paths through the shared implementation.
+CLEAR_FRAME_CALLS="$(grep -Fc 'clearCaptionOutput(samplePtsNs)' "$LIVE_TRANSLATOR" || true)"
+[[ "$CLEAR_FRAME_CALLS" -eq 3 ]] || {
+  echo "Expected exactly three sample-frame caption-clear paths (Arabic OCR failure, empty Arabic OCR and empty translated OCR); found $CLEAR_FRAME_CALLS." >&2
   exit 1
 }
+
+grep -Fq 'private fun clearCaptionOutput(timestampNs: Long)' "$LIVE_TRANSLATOR"
+grep -Fq 'onCaption(emptyList())' "$LIVE_TRANSLATOR"
+grep -Fq 'tvClient?.sendCaptions(emptyList(), timestampNs, sessionId)' "$LIVE_TRANSLATOR"
+grep -Fq 'PhoneReceiverServer.publishCaptionsToReceivers(emptyList(), timestampNs)' "$LIVE_TRANSLATOR"
+grep -Fq 'resetCaptionCache()' "$LIVE_TRANSLATOR"
+
 grep -Fq 'requestGeneration != translatorGeneration' "$TRANSLATION_ACTIVITY"
 grep -Fq 'requestGeneration != ocrGeneration' "$TRANSLATION_ACTIVITY"
 grep -Fq 'surface.isAttachedToWindow' "$SCREENSHOT"
