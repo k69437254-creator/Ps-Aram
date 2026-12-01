@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 from pathlib import Path
+import re
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,7 +56,19 @@ class HlsAudioRepairContracts(unittest.TestCase):
 
     def test_ocr_timestamp_is_taken_after_pixelcopy_and_sampling_is_faster(self):
         translator = self.read("mobile/src/main/java/com/pslink/mobile/LiveGameTranslator.kt")
-        self.assertIn("SAMPLE_INTERVAL_MS = 350L", translator)
+        sample_interval = re.search(
+            r"private const val SAMPLE_INTERVAL_MS = (\d+)L", translator
+        )
+        self.assertIsNotNone(
+            sample_interval,
+            "LiveGameTranslator must declare its OCR sampling interval"
+        )
+        interval_ms = int(sample_interval.group(1))
+        self.assertGreater(interval_ms, 0)
+        self.assertLessEqual(
+            interval_ms, 350,
+            "OCR sampling must remain at or faster than the 350 ms target"
+        )
         self.assertLess(translator.index("val bitmap = captureFrame()"), translator.index("val samplePtsNs = System.nanoTime()"))
 
     def test_contracts_are_in_android_ci_source_gate(self):
