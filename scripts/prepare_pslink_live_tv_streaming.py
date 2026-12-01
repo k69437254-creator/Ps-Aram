@@ -1227,12 +1227,30 @@ def patch_phone_translation() -> None:
         and "rect.width() < dialogueBitmap.width * 0.025f" in src
         and "rect.height() < 6" in src
     )
-    dialogue_filter_is_current = dialogue_crop_first_filter_is_current or (
-        "sourceText.length > MAX_OCR_CHARS" in src
-        and "rect.centerY() < bitmap.height * 0.48f" in src
-        and "rect.width() < bitmap.width * 0.06f" in src
+    # PSLINK_DIALOGUE_SCOPE_AWARE_FILTER_COMPAT_V1
+    dialogue_scope_aware_filter_is_current = (
+        "PSLINK_LIVE_CAPTION_SCOPE_V1" in src
+        and "private fun cropDialogueRegion(frame: Bitmap): DialogueCrop" in src
+        and "cropDialogueRegion(bitmap)" in src
+        and "InputImage.fromBitmap(dialogueBitmap, 0)" in src
+        and "CaptionScope.DIALOGUE_ONLY" in src
+        and "CaptionScope.ALL_ON_SCREEN" in src
+        and "rect.centerY() < dialogueBitmap.height * (if (captionScope == CaptionScope.ALL_ON_SCREEN)" in src
+        and "rect.width() < dialogueBitmap.width * (if (captionScope == CaptionScope.ALL_ON_SCREEN)" in src
+        and "rect.height() < (if (captionScope == CaptionScope.ALL_ON_SCREEN)" in src
     )
-    if dialogue_crop_first_filter_is_current:
+    dialogue_filter_is_current = (
+        dialogue_scope_aware_filter_is_current
+        or dialogue_crop_first_filter_is_current
+        or (
+            "sourceText.length > MAX_OCR_CHARS" in src
+            and "rect.centerY() < bitmap.height * 0.48f" in src
+            and "rect.width() < bitmap.width * 0.06f" in src
+        )
+    )
+    if dialogue_scope_aware_filter_is_current:
+        print("Preserved scope-aware dialogue/all-text OCR filtering in LiveGameTranslator.kt.")
+    elif dialogue_crop_first_filter_is_current:
         print("Preserved crop-before-OCR dialogue filtering in LiveGameTranslator.kt.")
     if not dialogue_filter_is_current:
         src = replace_once(
