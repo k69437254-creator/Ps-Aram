@@ -169,7 +169,13 @@ need mobile/src/main/AndroidManifest.xml 'android:screenOrientation="landscape"'
 need scripts/prepare_pslink_gameplay_experience.py 'PSLINK_GAMEPLAY_EXPERIENCE_HELPER_V1'
 if [[ -f "$ROOT/third_party/chiaki-ng/android/app/src/main/res/layout/fragment_controls.xml" ]]; then
   grep -Fq 'PSLINK_LANDSCAPE_CONTROLS_V1' "$ROOT/third_party/chiaki-ng/android/app/src/main/res/layout/fragment_controls.xml"
-  grep -Fq 'PSLINK_AUTO_TRANSLATION_PER_SESSION_V1' "$ROOT/third_party/chiaki-ng/android/app/src/main/java/com/metallic/chiaki/stream/StreamActivity.kt"
+  CHI_STREAM="$ROOT/third_party/chiaki-ng/android/app/src/main/java/com/metallic/chiaki/stream/StreamActivity.kt"
+  grep -Fq 'PSLINK_TRANSLATION_MODE_SESSION_HELPER_V1' "$CHI_STREAM"
+  grep -Fq 'applyPsLinkTranslationMode(psLinkSavedTranslationMode)' "$CHI_STREAM"
+  if grep -Fq 'PSLINK_AUTO_TRANSLATION_PER_SESSION_V1' "$CHI_STREAM"; then
+    echo "Obsolete gameplay auto-translation marker survived saved-mode wiring." >&2
+    exit 1
+  fi
   grep -Fq 'PSLINK_STICK_BOUNDS_V1' "$ROOT/third_party/chiaki-ng/android/app/src/main/java/com/metallic/chiaki/touchcontrols/AnalogStickView.kt"
 fi
 echo "PS Link landscape gameplay and dialogue-caption checks passed."
