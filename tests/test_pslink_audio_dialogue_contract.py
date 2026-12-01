@@ -11,6 +11,11 @@ class AudioDialogueContracts(unittest.TestCase):
     def read(self, path):
         return (ROOT / path).read_text(encoding="utf-8")
 
+    def test_download_conditions_uses_mlkit_common_model_package(self):
+        translator = self.read("mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt")
+        self.assertIn("import com.google.mlkit.common.model.DownloadConditions", translator)
+        self.assertNotIn("import com.google.mlkit.nl.translate.DownloadConditions", translator)
+
     def test_vosk_and_jna_are_android_aars(self):
         gradle = self.read("mobile/build.gradle.kts")
         self.assertIn('implementation("com.alphacephei:vosk-android:0.3.75@aar")', gradle)
