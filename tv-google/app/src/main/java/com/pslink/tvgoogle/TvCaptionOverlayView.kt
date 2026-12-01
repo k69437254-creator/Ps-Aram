@@ -16,13 +16,27 @@ import android.view.View
 import kotlin.math.max
 import kotlin.math.min
 
-/** PSLINK_SPATIAL_TV_CAPTION_V1: replace source text in its detected on-video region. */
+/** PSLINK_SPATIAL_TV_CAPTION_V1 + PSLINK_AUDIO_TEXT_ONLY_CAPTION_V1: replace source text in its detected on-video region. */
 class TvCaptionOverlayView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
 ) : View(context, attrs) {
     private var lines: List<TvCaptionLine> = emptyList()
     private val density = resources.displayMetrics.density
+    private val audioTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        textSize = 32f * density
+        isSubpixelText = true
+        setShadowLayer(5f * density, 0f, 2f * density, Color.BLACK)
+    }
+    private val audioOutlinePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(220, 0, 0, 0)
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        textSize = 32f * density
+        style = Paint.Style.STROKE
+        strokeWidth = 2.8f * density
+    }
     private val background = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.BLACK
         alpha = 238
@@ -39,12 +53,28 @@ class TvCaptionOverlayView @JvmOverloads constructor(
     fun setCaptions(next: List<TvCaptionLine>) {
         lines = next.filter { it.text.isNotBlank() && it.left in 0f..1f && it.top in 0f..1f &&
             it.right in 0f..1f && it.bottom in 0f..1f && it.right > it.left && it.bottom > it.top }.take(8)
-        visibility = if (lines.isEmpty()) INVISIBLE else VISIBLE
+        if (lines.isEmpty()) {
+            animate().cancel()
+            animate().alpha(0f).translationY(12f * density).setDuration(180L).withEndAction {
+                if (lines.isEmpty()) visibility = INVISIBLE
+            }.start()
+        } else {
+            val audio = lines.any { it.sourceType == "audio" }
+            if (visibility != VISIBLE) { alpha = 0f; visibility = VISIBLE }
+            animate().cancel()
+            translationY = if (audio) 14f * density else 0f
+            animate().alpha(1f).translationY(0f)
+                .setDuration(if (audio) 210L else 90L).start()
+        }
         invalidate()
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        if (lines.any { it.sourceType == "audio" }) {
+            drawAudioCaption(canvas)
+            return
+        }
         if (width <= 0 || height <= 0) return
         val maxBoxWidth = (width * 0.94f).coerceAtLeast(64f * density)
         val maxBoxHeight = min(height * 0.22f, 112f * density).coerceAtLeast(42f * density)
@@ -95,4 +125,38 @@ class TvCaptionOverlayView @JvmOverloads constructor(
             canvas.restore()
         }
     }
+
+    // PSLINK_AUDIO_TEXT_ONLY_CAPTION_V1: no panel or filled background for speech captions.
+    private fun drawAudioCaption(canvas: Canvas) {
+        val spoken = lines.asSequence()
+            .filter { it.sourceType == "audio" }
+            .map { it.text.trim() }
+            .filter { it.isNotEmpty() }
+            .joinToString(" ")
+            .take(240)
+        if (spoken.isBlank() || width <= 0 || height <= 0) return
+        val contentWidth = (width * 0.92f).toInt().coerceAtLeast(160)
+        val fontSize = min(35f * density, max(27f * density, height * 0.046f))
+        audioTextPaint.textSize = fontSize
+        audioOutlinePaint.textSize = fontSize
+        fun build(paint: TextPaint) = StaticLayout.Builder
+            .obtain(spoken, 0, spoken.length, paint, contentWidth)
+            .setAlignment(Layout.Alignment.ALIGN_CENTER)
+            .setTextDirection(TextDirectionHeuristics.RTL)
+            .setIncludePad(false)
+            .setMaxLines(2)
+            .setEllipsize(android.text.TextUtils.TruncateAt.END)
+            .setLineSpacing(0f, 1.10f)
+            .build()
+        val outline = build(audioOutlinePaint)
+        val fill = build(audioTextPaint)
+        val left = (width - contentWidth) / 2f
+        val top = height - 42f * density - fill.height
+        canvas.save()
+        canvas.translate(left, top.coerceAtLeast(8f * density))
+        outline.draw(canvas)
+        fill.draw(canvas)
+        canvas.restore()
+    }
+
 }

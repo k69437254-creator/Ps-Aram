@@ -86,13 +86,16 @@ class LiveGameTranslator(
         private const val TESSERACT_PSM_SPARSE_TEXT = 11
     }
 
+    enum class CaptionSource { OCR, AUDIO }
+
     data class CaptionLine(
         val source: String,
         val translated: String,
         val left: Float,
         val top: Float,
         val right: Float,
-        val bottom: Float
+        val bottom: Float,
+        val sourceType: CaptionSource = CaptionSource.OCR
     )
 
     private data class ArabicOcrLine(

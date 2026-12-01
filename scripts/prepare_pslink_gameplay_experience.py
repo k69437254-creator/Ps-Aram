@@ -660,11 +660,19 @@ def patch_activity_layout(source: str) -> str:
     ET.register_namespace("app", APP_NS)
     ET.register_namespace("tools", TOOLS_NS)
     root = ET.fromstring(source)
-    menu = find_one(root, "psLinkMenuButton", "stream layout")
-    menu.set(A + "layout_gravity", "top|end")
-    menu.set(A + "layout_margin", "8dp")
-    menu.set(A + "contentDescription", "إعدادات PS Link")
-    # FIT is kept as the visible/default display mode; the app never stretches the source image.
+    # PSLINK_OPTIONAL_STREAM_MENU_LAYOUT_V1: The pinned Chiaki layout used by this project may not define psLinkMenuButton.
+    # Settings are provided by the PS Link app settings screen; this stream-only
+    # menu decoration is optional and must never block the remaining runtime overlay.
+    matches = [el for el in root.iter() if el.get(A + "id") == "@+id/psLinkMenuButton"]
+    if len(matches) > 1:
+        fail(f"stream layout: expected at most one @psLinkMenuButton, found {len(matches)}")
+    if len(matches) == 1:
+        menu = matches[0]
+        menu.set(A + "layout_gravity", "top|end")
+        menu.set(A + "layout_margin", "8dp")
+        menu.set(A + "contentDescription", "إعدادات PS Link")
+    else:
+        print("NOTE: pinned Chiaki stream layout has no psLinkMenuButton; skipped optional menu decoration.")
     return xml_bytes(root)
 
 
@@ -674,9 +682,16 @@ def patch_stream_activity(source: str) -> str:
 \t\t\tstartPsLinkLiveTranslation(livePrefs.getString("language", com.google.mlkit.nl.translate.TranslateLanguage.JAPANESE).orEmpty())
 \t\t}
 """
-        new = """\t\t// PSLINK_AUTO_TRANSLATION_PER_SESSION_V1: start automatically for every new gameplay session.
+        new = """\t\t// PSLINK_AUTO_TRANSLATION_PER_SESSION_V1 + PSLINK_TRANSLATION_MODE_DEFAULT_V1
 \t\tval psLinkSourceLanguage = livePrefs.getString("language", com.google.mlkit.nl.translate.TranslateLanguage.ENGLISH).orEmpty()
-\t\tstartPsLinkLiveTranslation(psLinkSourceLanguage)
+\t\tval psLinkPreferredMode = getSharedPreferences("pslink_ui_preferences", MODE_PRIVATE)
+\t\t\t.getString("translation_mode", "ocr").orEmpty()
+\t\tif (psLinkPreferredMode == "audio") {
+\t\t\tpsLinkAudioDialogueTranslator?.start()
+\t\t\tbinding.psLinkAudioTranslateButton.text = "إيقاف الصوت"
+\t\t} else {
+\t\t\tstartPsLinkLiveTranslation(psLinkSourceLanguage)
+\t\t}
 """
         source = replace_once(source, old, new, "automatically start Arabic translation for every gameplay session")
     # Keep status text out of the game image; the cinematic caption view is the only subtitle UI.

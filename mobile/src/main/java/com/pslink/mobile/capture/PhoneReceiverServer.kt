@@ -695,6 +695,7 @@ class PhoneReceiverServer(
             if (text.isNotEmpty()) {
                 array.put(JSONObject()
                     .put("text", text)
+                    .put("sourceType", if (line.sourceType == LiveGameTranslator.CaptionSource.AUDIO) "audio" else "ocr")
                     .put("left", line.left.coerceIn(0f, 1f).toDouble())
                     .put("top", line.top.coerceIn(0f, 1f).toDouble())
                     .put("right", line.right.coerceIn(0f, 1f).toDouble())
@@ -722,6 +723,7 @@ class PhoneReceiverServer(
                     .put("game", "PS Link")
                     .put("source", boundedLines.joinToString("\n") { it.source.take(1000).trim() })
                     .put("translation", combinedText)
+                    .put("sourceType", if (boundedLines.any { it.sourceType == LiveGameTranslator.CaptionSource.AUDIO }) "audio" else "ocr")
                     .put("clear", combinedText.isEmpty())
                     .put("timestamp", System.currentTimeMillis())
                     .toString()

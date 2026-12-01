@@ -331,6 +331,8 @@ def install() -> None:
     if CHI.is_dir():
         patch_stream_activity()
         patch_layout()
+        # Apply saved-mode wiring only after the PCM translator and its button exist.
+        subprocess.run([sys.executable, str(ROOT / "scripts/prepare_pslink_translation_mode_session.py"), "--install"], cwd=ROOT, check=True)
     patch_project_files()
     print("PS Link audio dialogue source overlay installed.")
     print("Input: Chiaki decoded game PCM -> Vosk English ASR -> ML Kit English-to-Arabic -> phone/TV/browser captions.")
@@ -357,8 +359,8 @@ def check() -> None:
             if token not in content:
                 missing.append(f"missing {token!r} in {path.relative_to(ROOT)}")
     if CHI.is_dir():
-        for path, tokens in ((STREAM, (HLS_CALL, AUDIO_OFFER, "psLinkAudioTranslateButton", "psLinkRecordingActive")),
-                             (LAYOUT, ('android:id="@+id/psLinkAudioTranslateButton"',))):
+        for path, tokens in ((STREAM, (HLS_CALL, AUDIO_OFFER, "psLinkAudioTranslateButton", "psLinkTranslationModeButton", "applyPsLinkTranslationMode", "PSLINK_TRANSLATION_MODE_SESSION_HELPER_V1", "psLinkRecordingActive")),
+                             (LAYOUT, ('android:id="@+id/psLinkAudioTranslateButton"', 'android:id="@+id/psLinkTranslationModeButton"'))):
             if not path.is_file():
                 missing.append(f"missing {path.relative_to(ROOT)}")
                 continue
@@ -384,3 +386,5 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+# PSLINK_TRANSLATION_MODE_SESSION_AUTORUN_V1

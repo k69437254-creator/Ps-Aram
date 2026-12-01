@@ -33,7 +33,7 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.coroutineContext
 import java.security.SecureRandom
 
-data class TvCaptionLine(val text: String, val left: Float, val top: Float, val right: Float, val bottom: Float)
+data class TvCaptionLine(val text: String, val left: Float, val top: Float, val right: Float, val bottom: Float, val sourceType: String = "ocr")
 data class TvCaptionFrame(val timestampNs: Long, val lines: List<TvCaptionLine>)
 
 /**
@@ -333,7 +333,7 @@ class TvSubtitleServer(
                     val right = item.optDouble("right", -1.0).toFloat()
                     val bottom = item.optDouble("bottom", -1.0).toFloat()
                     if (left !in 0f..1f || top !in 0f..1f || right !in 0f..1f || bottom !in 0f..1f || right <= left || bottom <= top) continue
-                    lines.add(TvCaptionLine(text, left, top, right, bottom))
+                    lines.add(TvCaptionLine(text, left, top, right, bottom, if (item.optString("sourceType") == "audio") "audio" else "ocr"))
                 }
                 mutableCaptions.value = TvCaptionFrame(
                     json.optLong("timestampNs", 0L).coerceAtLeast(0L),

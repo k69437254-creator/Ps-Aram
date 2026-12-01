@@ -88,6 +88,7 @@ need mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt 'fun 
 need mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt 'acceptWaveForm'
 need mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt 'publishCaptionsToReceivers'
 need scripts/prepare_pslink_audio_dialogue.py 'PSLINK_AUDIO_DIALOGUE_AUTORUN_V1'
+need scripts/prepare_pslink_translation_mode_session.py 'PSLINK_TRANSLATION_MODE_SESSION_HELPER_V1'
 echo "PS Link feature static checks passed. Gradle compilation and live PS5/TV hardware tests are still required."
 
 # PSLINK_COMPLETE_RUNTIME_FIX_V1 — regressions that previously escaped the static checks.

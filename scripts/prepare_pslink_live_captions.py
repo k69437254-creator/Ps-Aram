@@ -1009,6 +1009,342 @@ Automated source and layout tests do not certify a specific Hisense model or fir
     return src.rstrip() + addition + "\n"
 
 
+# PSLINK_TRANSLATION_MODE_TEMPLATE_V1
+AUDIO_MARKER = 'PSLINK_AUDIO_TEXT_ONLY_CAPTION_V1'
+
+def add_phone_audio_caption(source: str) -> str:
+    if AUDIO_MARKER in source:
+        return source
+    source = replace_once(
+        source,
+        "    private val scaledDensity = resources.displayMetrics.scaledDensity\n",
+        "    private val scaledDensity = resources.displayMetrics.scaledDensity\n"
+        "    private val audioTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {\n"
+        "        color = Color.WHITE\n"
+        "        typeface = Typeface.create(\"sans-serif-medium\", Typeface.NORMAL)\n"
+        "        textSize = 25f * scaledDensity\n"
+        "        isSubpixelText = true\n"
+        "        setShadowLayer(4f * density, 0f, 2f * density, Color.BLACK)\n"
+        "    }\n"
+        "    private val audioOutlinePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {\n"
+        "        color = Color.argb(220, 0, 0, 0)\n"
+        "        typeface = Typeface.create(\"sans-serif-medium\", Typeface.NORMAL)\n"
+        "        textSize = 25f * scaledDensity\n"
+        "        style = Paint.Style.STROKE\n"
+        "        strokeWidth = 2.4f * density\n"
+        "    }\n",
+        "add transparent audio subtitle paint",
+    )
+    source = replace_once(
+        source,
+        "        super.onDraw(canvas)\n",
+        "        super.onDraw(canvas)\n"
+        "        if (captionLines.any { it.sourceType == LiveGameTranslator.CaptionSource.AUDIO }) {\n"
+        "            drawAudioCaption(canvas)\n"
+        "            return\n"
+        "        }\n",
+        "route audio away from OCR mask renderer",
+    )
+    helper = r'''
+    // PSLINK_AUDIO_TEXT_ONLY_CAPTION_V1: audio dialogue is text-only, with no backing rectangle.
+    private fun drawAudioCaption(canvas: Canvas) {
+        val surface = targetSurface ?: return
+        if (surface.width <= 0 || surface.height <= 0 || width <= 0 || height <= 0) return
+        val surfaceLocation = IntArray(2)
+        val overlayLocation = IntArray(2)
+        surface.getLocationOnScreen(surfaceLocation)
+        getLocationOnScreen(overlayLocation)
+        val surfaceLeft = (surfaceLocation[0] - overlayLocation[0]).toFloat()
+        val surfaceTop = (surfaceLocation[1] - overlayLocation[1]).toFloat()
+        val surfaceWidth = surface.width.toFloat()
+        val surfaceHeight = surface.height.toFloat()
+        val spoken = captionLines.asSequence()
+            .filter { it.sourceType == LiveGameTranslator.CaptionSource.AUDIO }
+            .map { it.translated.trim() }
+            .filter { it.isNotEmpty() }
+            .joinToString(" ")
+            .take(220)
+        if (spoken.isBlank()) return
+        val contentWidth = (surfaceWidth * 0.92f).toInt().coerceAtLeast(120)
+        val fontSize = min(27f * scaledDensity, max(21f * scaledDensity, surfaceHeight * 0.036f))
+        audioTextPaint.textSize = fontSize
+        audioOutlinePaint.textSize = fontSize
+        fun build(paint: TextPaint) = StaticLayout.Builder
+            .obtain(spoken, 0, spoken.length, paint, contentWidth)
+            .setAlignment(Layout.Alignment.ALIGN_CENTER)
+            .setTextDirection(TextDirectionHeuristics.RTL)
+            .setIncludePad(false)
+            .setMaxLines(2)
+            .setEllipsize(android.text.TextUtils.TruncateAt.END)
+            .setLineSpacing(0f, 1.08f)
+            .build()
+        val outline = build(audioOutlinePaint)
+        val fill = build(audioTextPaint)
+        val left = surfaceLeft + (surfaceWidth - contentWidth) / 2f
+        val bottomInset = 30f * density
+        val top = surfaceTop + surfaceHeight - bottomInset - fill.height
+        val save = canvas.save()
+        canvas.clipRect(surfaceLeft, surfaceTop, surfaceLeft + surfaceWidth, surfaceTop + surfaceHeight)
+        canvas.translate(left, top.coerceAtLeast(surfaceTop + 8f * density))
+        outline.draw(canvas)
+        fill.draw(canvas)
+        canvas.restoreToCount(save)
+    }
+'''
+    end = source.rfind("\n}")
+    if end < 0:
+        fail("Could not find end of LiveCaptionOverlayView")
+    source = source[:end] + "\n" + helper + source[end:]
+    source = source.replace(
+        "animate().alpha(0f).setDuration(100L)",
+        "animate().alpha(0f).translationY(12f * density).setDuration(180L)",
+        1,
+    )
+    source = replace_once(
+        source,
+        "        animate().alpha(1f).setDuration(90L).setInterpolator(DecelerateInterpolator()).start()\n",
+        "        val audioCaption = captionLines.any { it.sourceType == LiveGameTranslator.CaptionSource.AUDIO }\n"
+        "        translationY = if (audioCaption) 14f * density else 0f\n"
+        "        animate().alpha(1f).translationY(0f)\n"
+        "            .setDuration(if (audioCaption) 210L else 90L)\n"
+        "            .setInterpolator(DecelerateInterpolator()).start()\n",
+        "animate incoming spoken captions from the bottom",
+    )
+    return source.replace(
+        "PSLINK_SPATIAL_PHONE_CAPTION_V1:",
+        "PSLINK_SPATIAL_PHONE_CAPTION_V1 + " + AUDIO_MARKER + ":",
+        1,
+    )
+
+def add_tv_audio_caption(source: str) -> str:
+    if AUDIO_MARKER in source:
+        return source
+    source = replace_once(
+        source,
+        "    private val density = resources.displayMetrics.density\n",
+        "    private val density = resources.displayMetrics.density\n"
+        "    private val audioTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {\n"
+        "        color = Color.WHITE\n"
+        "        typeface = Typeface.create(\"sans-serif-medium\", Typeface.NORMAL)\n"
+        "        textSize = 32f * density\n"
+        "        isSubpixelText = true\n"
+        "        setShadowLayer(5f * density, 0f, 2f * density, Color.BLACK)\n"
+        "    }\n"
+        "    private val audioOutlinePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {\n"
+        "        color = Color.argb(220, 0, 0, 0)\n"
+        "        typeface = Typeface.create(\"sans-serif-medium\", Typeface.NORMAL)\n"
+        "        textSize = 32f * density\n"
+        "        style = Paint.Style.STROKE\n"
+        "        strokeWidth = 2.8f * density\n"
+        "    }\n",
+        "add transparent TV audio subtitle paint",
+    )
+    source = replace_once(
+        source,
+        "        super.onDraw(canvas)\n",
+        "        super.onDraw(canvas)\n"
+        "        if (lines.any { it.sourceType == \"audio\" }) {\n"
+        "            drawAudioCaption(canvas)\n"
+        "            return\n"
+        "        }\n",
+        "route TV audio captions to text-only renderer",
+    )
+    helper = r'''
+    // PSLINK_AUDIO_TEXT_ONLY_CAPTION_V1: no panel or filled background for speech captions.
+    private fun drawAudioCaption(canvas: Canvas) {
+        val spoken = lines.asSequence()
+            .filter { it.sourceType == "audio" }
+            .map { it.text.trim() }
+            .filter { it.isNotEmpty() }
+            .joinToString(" ")
+            .take(240)
+        if (spoken.isBlank() || width <= 0 || height <= 0) return
+        val contentWidth = (width * 0.92f).toInt().coerceAtLeast(160)
+        val fontSize = min(35f * density, max(27f * density, height * 0.046f))
+        audioTextPaint.textSize = fontSize
+        audioOutlinePaint.textSize = fontSize
+        fun build(paint: TextPaint) = StaticLayout.Builder
+            .obtain(spoken, 0, spoken.length, paint, contentWidth)
+            .setAlignment(Layout.Alignment.ALIGN_CENTER)
+            .setTextDirection(TextDirectionHeuristics.RTL)
+            .setIncludePad(false)
+            .setMaxLines(2)
+            .setEllipsize(android.text.TextUtils.TruncateAt.END)
+            .setLineSpacing(0f, 1.10f)
+            .build()
+        val outline = build(audioOutlinePaint)
+        val fill = build(audioTextPaint)
+        val left = (width - contentWidth) / 2f
+        val top = height - 42f * density - fill.height
+        canvas.save()
+        canvas.translate(left, top.coerceAtLeast(8f * density))
+        outline.draw(canvas)
+        fill.draw(canvas)
+        canvas.restore()
+    }
+'''
+    end = source.rfind("\n}")
+    if end < 0:
+        fail("Could not find end of TV caption overlay")
+    source = source[:end] + "\n" + helper + source[end:]
+    old = "        visibility = if (lines.isEmpty()) INVISIBLE else VISIBLE\n        invalidate()"
+    new = (
+        "        if (lines.isEmpty()) {\n"
+        "            animate().cancel()\n"
+        "            animate().alpha(0f).translationY(12f * density).setDuration(180L).withEndAction {\n"
+        "                if (lines.isEmpty()) visibility = INVISIBLE\n"
+        "            }.start()\n"
+        "        } else {\n"
+        "            val audio = lines.any { it.sourceType == \"audio\" }\n"
+        "            if (visibility != VISIBLE) { alpha = 0f; visibility = VISIBLE }\n"
+        "            animate().cancel()\n"
+        "            translationY = if (audio) 14f * density else 0f\n"
+        "            animate().alpha(1f).translationY(0f)\n"
+        "                .setDuration(if (audio) 210L else 90L).start()\n"
+        "        }\n"
+        "        invalidate()"
+    )
+    source = replace_once(source, old, new, "fade TV audio captions in and out")
+    return source.replace(
+        "PSLINK_SPATIAL_TV_CAPTION_V1:",
+        "PSLINK_SPATIAL_TV_CAPTION_V1 + " + AUDIO_MARKER + ":",
+        1,
+    )
+
+def patch_tv_models(src: str, label: str) -> str:
+    if label == "phone-client":
+        if '"sourceType", if (line.sourceType' not in src:
+            src = replace_once(
+                src,
+                '.put("text", line.translated.take(1000))\n',
+                '.put("text", line.translated.take(1000))\n'
+                '                .put("sourceType", if (line.sourceType == LiveGameTranslator.CaptionSource.AUDIO) "audio" else "ocr")\n',
+                "serialize the caption source for Android TV",
+            )
+    elif label == "phone-server":
+        if '"sourceType", if (line.sourceType' not in src:
+            src = replace_once(
+                src,
+                '.put("text", text)\n',
+                '.put("text", text)\n'
+                '                    .put("sourceType", if (line.sourceType == LiveGameTranslator.CaptionSource.AUDIO) "audio" else "ocr")\n',
+                "serialize caption source for browser receivers",
+            )
+        if '"sourceType", if (boundedLines.any' not in src:
+            src = replace_once(
+                src,
+                '.put("translation", combinedText)\n',
+                '.put("translation", combinedText)\n'
+                '                    .put("sourceType", if (boundedLines.any { it.sourceType == LiveGameTranslator.CaptionSource.AUDIO }) "audio" else "ocr")\n',
+                "retain source type in Roku subtitle history",
+            )
+    elif label == "tv-server":
+        declaration = "data class TvCaptionLine(val text: String, val left: Float, val top: Float, val right: Float, val bottom: Float)"
+        if declaration in src:
+            src = replace_once(
+                src,
+                declaration,
+                'data class TvCaptionLine(val text: String, val left: Float, val top: Float, val right: Float, val bottom: Float, val sourceType: String = "ocr")',
+                "extend TV caption model with source type",
+            )
+        old = "lines.add(TvCaptionLine(text, left, top, right, bottom))"
+        new = 'lines.add(TvCaptionLine(text, left, top, right, bottom, if (item.optString("sourceType") == "audio") "audio" else "ocr"))'
+        if new not in src:
+            src = replace_once(src, old, new, "read audio or OCR source from receiver frame")
+    return src
+
+def patch_audio_spatial_renderer(src: str) -> str:
+    if AUDIO_MARKER in src:
+        return src
+    src = replace_once(
+        src,
+        '      direction: line.direction === "ltr" ? "ltr" : "rtl"\n',
+        '      sourceType: line.sourceType === "audio" ? "audio" : "ocr",\n'
+        '      direction: line.direction === "ltr" ? "ltr" : "rtl"\n',
+        "preserve the audio/OCR source in browser caption geometry",
+    )
+    src = replace_once(
+        src,
+        '      var fitted = fitCaptionBox(mapped, rect, clamp(rect.width * 0.020, 16, 36));\n',
+        '      var audioCaption = mapped.sourceType === "audio";\n'
+        '      var fitted = audioCaption ? {\n'
+        '        left: rect.left + rect.width * 0.04,\n'
+        '        top: rect.top + rect.height * 0.82,\n'
+        '        width: rect.width * 0.92,\n'
+        '        height: Math.min(rect.height * 0.16, 108),\n'
+        '        fontSize: clamp(rect.height * 0.040, 21, 39)\n'
+        '      } : fitCaptionBox(mapped, rect, clamp(rect.width * 0.020, 16, 36));\n',
+        "place audio captions in the lower safe area",
+    )
+    pairs = [
+        ('      item.className = "pslink-caption-box";\n',
+         '      item.className = audioCaption ? "pslink-caption-box pslink-caption-audio" : "pslink-caption-box";\n',
+         "add audio-only caption styling"),
+        ('      item.style.padding = "2px 7px";\n',
+         '      item.style.padding = audioCaption ? "0" : "2px 7px";\n',
+         "remove audio caption padding"),
+        ('      item.style.fontWeight = "700";\n',
+         '      item.style.fontWeight = audioCaption ? "600" : "700";\n'
+         '      if (audioCaption) item.style.fontFamily = "Noto Naskh Arabic, Noto Sans Arabic, Geeza Pro, sans-serif";\n',
+         "set spoken Arabic typography"),
+        ('      item.style.background = "rgba(0,0,0,.84)";\n',
+         '      item.style.background = audioCaption ? "transparent" : "rgba(0,0,0,.84)";\n',
+         "remove black audio caption background"),
+        ('      item.style.border = "1px solid rgba(255,255,255,.3)";\n',
+         '      item.style.border = audioCaption ? "0" : "1px solid rgba(255,255,255,.3)";\n',
+         "remove audio caption border"),
+        ('      item.style.borderRadius = "5px";\n',
+         '      item.style.borderRadius = audioCaption ? "0" : "5px";\n',
+         "remove audio caption panel radius"),
+        ('      item.style.textShadow = "0 1px 2px #000";\n',
+         '      item.style.textShadow = audioCaption ? "0 2px 4px rgba(0,0,0,.98), 0 0 10px rgba(0,0,0,.72)" : "0 1px 2px #000";\n',
+         "keep white audio text readable against gameplay"),
+    ]
+    for old, new, label in pairs:
+        src = replace_once(src, old, new, label)
+    src = replace_once(
+        src,
+        '      layer.appendChild(item);\n',
+        '      if (audioCaption) {\n'
+        '        item.style.opacity = "0";\n'
+        '        item.style.transform = "translateY(14px)";\n'
+        '        item.style.transition = "opacity 210ms cubic-bezier(.2,.8,.2,1), transform 210ms cubic-bezier(.2,.8,.2,1)";\n'
+        '      }\n'
+        '      layer.appendChild(item);\n'
+        '      if (audioCaption) setTimeout(function () { item.style.opacity = "1"; item.style.transform = "translateY(0)"; }, 0);\n',
+        "animate audio caption arrival",
+    )
+    # A fading old layer is removed shortly after the next frame has been installed.
+    clear_old = (
+        '    var old = document.getElementById("pslink-spatial-overlay");\n'
+        '    if (old && old.parentNode) old.parentNode.removeChild(old);\n'
+    )
+    clear_new = (
+        '    var old = document.getElementById("pslink-spatial-overlay");\n'
+        '    if (old && old.parentNode) {\n'
+        '      old.style.transition = "opacity 180ms ease, transform 180ms ease";\n'
+        '      old.style.opacity = "0";\n'
+        '      old.style.transform = "translateY(10px)";\n'
+        '      var staleLayer = old;\n'
+        '      setTimeout(function () { if (staleLayer.parentNode) staleLayer.parentNode.removeChild(staleLayer); }, 190);\n'
+        '    }\n'
+    )
+    src = replace_once(src, clear_old, clear_new, "fade captions away without stale text")
+    return src.replace(
+        "/* PSLINK_SPATIAL_CAPTIONS_V1 */",
+        "/* PSLINK_SPATIAL_CAPTIONS_V1 + " + AUDIO_MARKER + " */",
+        1,
+    )
+
+def add_audio_caption_view(source, phone=False):
+    return add_phone_audio_caption(source) if phone else add_tv_audio_caption(source)
+
+def patch_tv_caption_source(src, label):
+    return patch_tv_models(src, label)
+
+def patch_browser_audio_source(src):
+    return patch_audio_spatial_renderer(src)
+
 def build_changes(root: Path) -> dict[str, str]:
     changes: dict[str, str] = {}
     # This same helper is invoked at the end of every future bootstrap run.
@@ -1021,19 +1357,19 @@ def build_changes(root: Path) -> dict[str, str]:
     write(root, rel, patch_translator(read(root, rel)), changes)
 
     rel = "mobile/src/main/java/com/pslink/mobile/LiveCaptionOverlayView.kt"
-    write(root, rel, phone_caption_view_source(), changes)
+    write(root, rel, add_audio_caption_view(phone_caption_view_source(), phone=True), changes)
 
     # Mobile -> native Android TV/Google TV/Fire TV receiver path.
     rel = "mobile/src/main/java/com/pslink/mobile/TvSubtitleClient.kt"
-    write(root, rel, patch_protocol_caps(read(root, rel), "phone-client"), changes)
+    write(root, rel, patch_tv_caption_source(patch_protocol_caps(read(root, rel), "phone-client"), "phone-client"), changes)
     rel = "mobile/src/main/java/com/pslink/mobile/capture/PhoneReceiverServer.kt"
-    write(root, rel, patch_protocol_caps(read(root, rel), "phone-server"), changes)
+    write(root, rel, patch_tv_caption_source(patch_protocol_caps(read(root, rel), "phone-server"), "phone-server"), changes)
 
     for folder, package in [("tv", "com.pslink.tv"), ("tv-google", "com.pslink.tvgoogle"), ("tv-fire", "com.pslink.tvfire")]:
         server = f"{folder}/app/src/main/java/{package.replace('.', '/')}/TvSubtitleServer.kt"
         view = f"{folder}/app/src/main/java/{package.replace('.', '/')}/TvCaptionOverlayView.kt"
-        write(root, server, patch_protocol_caps(read(root, server), "tv-server"), changes)
-        write(root, view, tv_caption_view_source(package), changes)
+        write(root, server, patch_tv_caption_source(patch_protocol_caps(read(root, server), "tv-server"), "tv-server"), changes)
+        write(root, view, add_audio_caption_view(tv_caption_view_source(package), phone=False), changes)
 
     # VIDAA Hisense browser receiver shares receivers/web + receivers/shared.
     for rel in [
@@ -1041,7 +1377,7 @@ def build_changes(root: Path) -> dict[str, str]:
         "receivers/tizen/shared/pslink-spatial-captions.js",
         "receivers/webos/shared/pslink-spatial-captions.js",
     ]:
-        write(root, rel, patch_spatial_js(read(root, rel)), changes)
+        write(root, rel, patch_browser_audio_source(patch_spatial_js(read(root, rel))), changes)
     rel = "receivers/web/app.js"
     write(root, rel, patch_web_app(read(root, rel)), changes)
     rel = "receivers/shared/tests/spatial-captions.test.js"

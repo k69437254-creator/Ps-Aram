@@ -1,4 +1,4 @@
-/* PSLINK_SPATIAL_CAPTIONS_V1 */
+/* PSLINK_SPATIAL_CAPTIONS_V1 + PSLINK_AUDIO_TEXT_ONLY_CAPTION_V1 */
 (function (root) {
   "use strict";
 
@@ -52,6 +52,7 @@
       top: rect.top + top * rect.height,
       width: (right - left) * rect.width,
       height: (bottom - top) * rect.height,
+      sourceType: line.sourceType === "audio" ? "audio" : "ocr",
       direction: line.direction === "ltr" ? "ltr" : "rtl"
     };
   }
@@ -86,7 +87,13 @@
   function clear() {
     if (typeof document === "undefined") return;
     var old = document.getElementById("pslink-spatial-overlay");
-    if (old && old.parentNode) old.parentNode.removeChild(old);
+    if (old && old.parentNode) {
+      old.style.transition = "opacity 180ms ease, transform 180ms ease";
+      old.style.opacity = "0";
+      old.style.transform = "translateY(10px)";
+      var staleLayer = old;
+      setTimeout(function () { if (staleLayer.parentNode) staleLayer.parentNode.removeChild(staleLayer); }, 190);
+    }
   }
 
   function render(message, target) {
@@ -123,11 +130,18 @@
     lines.forEach(function (line) {
       var mapped = mapLine(line, rect);
       if (!mapped) return;
-      var fitted = fitCaptionBox(mapped, rect, clamp(rect.width * 0.020, 16, 36));
+      var audioCaption = mapped.sourceType === "audio";
+      var fitted = audioCaption ? {
+        left: rect.left + rect.width * 0.04,
+        top: rect.top + rect.height * 0.82,
+        width: rect.width * 0.92,
+        height: Math.min(rect.height * 0.16, 108),
+        fontSize: clamp(rect.height * 0.040, 21, 39)
+      } : fitCaptionBox(mapped, rect, clamp(rect.width * 0.020, 16, 36));
       if (!fitted) return;
 
       var item = document.createElement("div");
-      item.className = "pslink-caption-box";
+      item.className = audioCaption ? "pslink-caption-box pslink-caption-audio" : "pslink-caption-box";
       item.textContent = mapped.text;
       item.setAttribute("dir", mapped.direction);
       item.style.position = "absolute";
@@ -139,20 +153,27 @@
       item.style.display = "flex";
       item.style.alignItems = "center";
       item.style.justifyContent = "center";
-      item.style.padding = "2px 7px";
+      item.style.padding = audioCaption ? "0" : "2px 7px";
       item.style.overflow = "hidden";
       item.style.textAlign = "center";
       item.style.fontSize = fitted.fontSize + "px";
-      item.style.fontWeight = "700";
+      item.style.fontWeight = audioCaption ? "600" : "700";
+      if (audioCaption) item.style.fontFamily = "Noto Naskh Arabic, Noto Sans Arabic, Geeza Pro, sans-serif";
       item.style.lineHeight = "1.22";
       item.style.overflowWrap = "anywhere";
       item.style.color = "#fff";
-      item.style.background = "rgba(0,0,0,.84)";
-      item.style.border = "1px solid rgba(255,255,255,.3)";
-      item.style.borderRadius = "5px";
-      item.style.textShadow = "0 1px 2px #000";
+      item.style.background = audioCaption ? "transparent" : "rgba(0,0,0,.84)";
+      item.style.border = audioCaption ? "0" : "1px solid rgba(255,255,255,.3)";
+      item.style.borderRadius = audioCaption ? "0" : "5px";
+      item.style.textShadow = audioCaption ? "0 2px 4px rgba(0,0,0,.98), 0 0 10px rgba(0,0,0,.72)" : "0 1px 2px #000";
       item.style.unicodeBidi = "plaintext";
+      if (audioCaption) {
+        item.style.opacity = "0";
+        item.style.transform = "translateY(14px)";
+        item.style.transition = "opacity 210ms cubic-bezier(.2,.8,.2,1), transform 210ms cubic-bezier(.2,.8,.2,1)";
+      }
       layer.appendChild(item);
+      if (audioCaption) setTimeout(function () { item.style.opacity = "1"; item.style.transform = "translateY(0)"; }, 0);
     });
 
     if (!layer.childNodes.length) return false;

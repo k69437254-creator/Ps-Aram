@@ -303,7 +303,34 @@ class PlatformHubActivity : AppCompatActivity() {
                     Toast.LENGTH_SHORT
                 ).show()
             }
+            .setNeutralButton("طريقة الترجمة") { _, _ -> showTranslationModeSettings() }
             .setNegativeButton("\u0625\u063a\u0644\u0627\u0642", null)
+            .show()
+    }
+
+    // PSLINK_TRANSLATION_MODE_SETTINGS_V1
+    private fun showTranslationModeSettings() {
+        val prefs = uiPreferences()
+        val current = prefs.getString("translation_mode", "ocr").orEmpty()
+        val choices = arrayOf(
+            "ترجمة النصوص من الشاشة (OCR) — الطريقة القديمة",
+            "ترجمة الحوارات من صوت اللعبة — فورية"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("طريقة الترجمة الافتراضية")
+            .setMessage("سيُشغّل الاختيار تلقائيًا عند بدء جلسة لعب جديدة. يمكنك تغييره متى شئت من إعدادات التجربة.")
+            .setSingleChoiceItems(choices, if (current == "audio") 1 else 0) { dialog, which ->
+                val mode = if (which == 1) "audio" else "ocr"
+                prefs.edit().putString("translation_mode", mode).apply()
+                dialog.dismiss()
+                Toast.makeText(
+                    this,
+                    if (mode == "audio") "تم اعتماد ترجمة صوت اللعبة كطريقة افتراضية"
+                    else "تم اعتماد ترجمة النصوص OCR كطريقة افتراضية",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+            .setNegativeButton("إغلاق", null)
             .show()
     }
 

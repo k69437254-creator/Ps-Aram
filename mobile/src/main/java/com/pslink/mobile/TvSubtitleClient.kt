@@ -571,6 +571,7 @@ class TvSubtitleClient(
         lines.take(8).forEach { line ->
             array.put(JSONObject()
                 .put("text", line.translated.take(1000))
+                .put("sourceType", if (line.sourceType == LiveGameTranslator.CaptionSource.AUDIO) "audio" else "ocr")
                 .put("left", line.left.coerceIn(0f, 1f).toDouble())
                 .put("top", line.top.coerceIn(0f, 1f).toDouble())
                 .put("right", line.right.coerceIn(0f, 1f).toDouble())

@@ -61,6 +61,9 @@ class LiveAudioDialogueTranslator(
     private val mainHandler = Handler(Looper.getMainLooper())
     @Volatile private var lastFinalText = ""
     @Volatile private var lastFinalAtMs = 0L
+    private val translationEpoch = AtomicLong(0L)
+    private var lastPartialSubmittedText = ""
+    private var lastPartialSubmittedAtMs = 0L
 
     val isRunning: Boolean get() = running.get()
 
@@ -90,6 +93,7 @@ class LiveAudioDialogueTranslator(
         accepting.set(false)
         streamGeneration.incrementAndGet()
         queue.clear()
+        translationEpoch.incrementAndGet()
         clearCaptions()
     }
 
@@ -101,6 +105,7 @@ class LiveAudioDialogueTranslator(
         accepting.set(false)
         queue.clear()
         streamGeneration.incrementAndGet()
+        translationEpoch.incrementAndGet()
         val workerId = activeWorkerId.get()
         running.set(false)
         clearCaptions()
@@ -151,9 +156,22 @@ class LiveAudioDialogueTranslator(
                     currentGeneration = chunk.generation
                 }
                 val mono16k = resampler.convert(chunk.bytes, chunk.sampleRate, chunk.channels)
-                if (mono16k.isNotEmpty() && recognizer.acceptWaveForm(mono16k, mono16k.size)) {
-                    val source = parseRecognizedText(recognizer.result)
-                    translateAndPublish(source, translator)
+                if (mono16k.isNotEmpty()) {
+                    if (recognizer.acceptWaveForm(mono16k, mono16k.size)) {
+                        translationEpoch.incrementAndGet()
+                        lastPartialSubmittedText = ""
+                        lastPartialSubmittedAtMs = 0L
+                        translateAndPublish(parseRecognizedText(recognizer.result), translator)
+                    } else {
+                        val partial = parsePartialText(recognizer.partialResult)
+                        val nowMs = System.currentTimeMillis()
+                        if (partial.length >= 3 && partial != lastPartialSubmittedText &&
+                            nowMs - lastPartialSubmittedAtMs >= PARTIAL_TRANSLATION_INTERVAL_MS) {
+                            lastPartialSubmittedText = partial
+                            lastPartialSubmittedAtMs = nowMs
+                            translatePartialAndPublish(partial, translator, workerId)
+                        }
+                    }
                 }
             }
 
@@ -190,6 +208,26 @@ class LiveAudioDialogueTranslator(
     private fun isWorkerActive(workerId: Long): Boolean =
         running.get() && activeWorkerId.get() == workerId && !closed.get()
 
+    // PSLINK_AUDIO_PARTIAL_TRANSLATION_V1
+    private fun parsePartialText(json: String): String =
+        runCatching { JSONObject(json).optString("partial").trim() }.getOrDefault("")
+            .take(MAX_UTTERANCE_CHARS)
+
+    private fun translatePartialAndPublish(source: String, translator: Translator, workerId: Long) {
+        val text = source.trim().take(MAX_UTTERANCE_CHARS)
+        if (text.length < 3) return
+        val epoch = translationEpoch.incrementAndGet()
+        translator.translate(text)
+            .addOnSuccessListener { translated ->
+                if (isWorkerActive(workerId) && translationEpoch.get() == epoch)
+                    publishTranslatedCaption(text, translated)
+            }
+            .addOnFailureListener { error ->
+                if (isWorkerActive(workerId) && translationEpoch.get() == epoch)
+                    emitStatus("تعذرت ترجمة الحوار مؤقتًا: ${error.message ?: "خطأ في الترجمة"}")
+            }
+    }
+
     private fun parseRecognizedText(json: String): String =
         runCatching { JSONObject(json).optString("text").trim() }.getOrDefault("")
             .take(MAX_UTTERANCE_CHARS)
@@ -207,16 +245,21 @@ class LiveAudioDialogueTranslator(
                 emitStatus("تعذرت ترجمة الحوار: ${error.message ?: "خطأ في خدمة الترجمة"}")
                 return
             }
-        if (translated.isBlank()) return
+        publishTranslatedCaption(text, translated)
+    }
 
+    private fun publishTranslatedCaption(source: String, translatedValue: String) {
+        val translated = translatedValue.trim().take(MAX_TRANSLATED_CHARS)
+        if (translated.isBlank()) return
         val lines = listOf(
             LiveGameTranslator.CaptionLine(
-                source = text,
-                translated = translated.take(MAX_TRANSLATED_CHARS),
-                left = 0.08f,
+                source = source.trim().take(MAX_UTTERANCE_CHARS),
+                translated = translated,
+                left = 0.04f,
                 top = 0.82f,
-                right = 0.92f,
-                bottom = 0.97f
+                right = 0.96f,
+                bottom = 0.97f,
+                sourceType = LiveGameTranslator.CaptionSource.AUDIO
             )
         )
         val timestampNs = System.nanoTime()
@@ -432,6 +475,7 @@ class LiveAudioDialogueTranslator(
         private const val MAX_UTTERANCE_CHARS = 500
         private const val MAX_TRANSLATED_CHARS = 700
         private const val DUPLICATE_WINDOW_MS = 3_000L
+        private const val PARTIAL_TRANSLATION_INTERVAL_MS = 450L
         private const val CAPTION_VISIBLE_MS = 4_500L
         private const val MAX_ZIP_ENTRIES = 50_000
         private const val MAX_UNCOMPRESSED_BYTES = 120L * 1024L * 1024L
