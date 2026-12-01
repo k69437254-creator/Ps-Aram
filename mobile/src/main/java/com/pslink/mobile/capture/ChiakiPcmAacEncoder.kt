@@ -35,7 +35,8 @@ class ChiakiPcmAacEncoder(
     private val errorReported = AtomicBoolean(false)
     private val queue = ArrayBlockingQueue<PcmChunk>(24)
     @Volatile private var worker: Thread? = null
-    private var lastInputPtsUs = 0L
+    // PSLINK_CHIAKI_PCM_CONTIGUOUS_PTS_V1
+    private val ptsTimeline = PcmPresentationTimeline(sampleRate, channels)
 
     init {
         require(sampleRate in ADTS_SAMPLE_RATES) {
@@ -66,8 +67,9 @@ class ChiakiPcmAacEncoder(
             fail("Invalid Chiaki PCM access unit")
             return false
         }
-        val ptsUs = (ptsNs / 1000L).coerceAtLeast(lastInputPtsUs)
-        lastInputPtsUs = ptsUs
+        // Anchor once to Android's monotonic clock, then advance by PCM duration.
+        // This prevents JNI callback-arrival jitter from bunching audio timestamps.
+        val ptsUs = ptsTimeline.timestampFor(ptsNs, pcm16.size)
         if (!queue.offer(PcmChunk(pcm16.copyOf(), ptsUs))) {
             fail("Chiaki AAC encoder queue is full; switching to the permitted audio fallback")
             return false

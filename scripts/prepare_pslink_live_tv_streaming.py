@@ -2406,8 +2406,8 @@ def patch_stream_activity_wiring() -> None:
     if "viewModel.session.encodedVideoSampleCallback = null" not in src:
         src = replace_once(
             src,
-            "\t\tpsLinkTranslator?.close()\n\t\tpsLinkTvClient?.close()",
-            "\t\tpsLinkTranslator?.close()\n\t\tviewModel.session.encodedVideoSampleCallback = null\n\t\tviewModel.session.decodedAudioSampleCallback = null\n\t\tpsLinkTvClient?.close()",
+            "\t\tpsLinkTranslator?.close()\n\t\tpsLinkTranslator?.stop()\n\tpsLinkTvClient?.close()",
+            "\t\tpsLinkTranslator?.close()\n\t\tpsLinkTranslator?.stop()\n\t\tviewModel.session.encodedVideoSampleCallback = null\n\t\tviewModel.session.decodedAudioSampleCallback = null\n\tpsLinkTvClient?.close()",
             "release TV media callback references",
         )
     duplicated_close = (
