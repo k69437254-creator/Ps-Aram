@@ -159,7 +159,7 @@ class Contracts(unittest.TestCase):
         self.assertIn("api?.end()", initialization)
         self.assertIn("TessBaseAPI", s)
         self.assertIn("StableTextGate(requiredMatches = 2)", s)
-        self.assertIn("stableTextGate.offer(signature)", s)
+        self.assertIn("state.stability.offer(key, now) != null", s)
         model = ROOT / "mobile/src/main/assets/tessdata/ara.traineddata"
         self.assertTrue(model.is_file())
         self.assertGreater(model.stat().st_size, 1_000_000)
