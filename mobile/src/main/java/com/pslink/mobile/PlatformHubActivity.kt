@@ -11,6 +11,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -33,6 +34,15 @@ class PlatformHubActivity : AppCompatActivity() {
     private val muted = Color.rgb(174, 187, 205)
 
     private var refreshHomeOnResume = false
+    private var audioModelPreloader: LiveAudioDialogueTranslator? = null
+    private var audioModelStatusView: TextView? = null
+    private var audioModelProgressView: ProgressBar? = null
+    private var audioModelRetryButton: Button? = null
+    private var audioModelsReady = false
+    private var audioPreloadNeedsRetry = true
+    private var audioModelProgressPercent = 0
+    private var audioModelProgressIndeterminate = true
+    private var lastAudioModelStatus = "سيبدأ تجهيز محرك الترجمة الصوتية تلقائيًا عند فتح التطبيق."
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -42,16 +52,28 @@ class PlatformHubActivity : AppCompatActivity() {
         when (intent.getStringExtra(EXTRA_PLATFORM)) {
             PLAYSTATION -> playStationPage()
             XBOX -> xboxPage()
-            else -> homePage()
+            else -> {
+                homePage()
+                startAudioModelPreparation()
+            }
         }
     }
 
     override fun onResume() {
         super.onResume()
-        if (refreshHomeOnResume && intent.getStringExtra(EXTRA_PLATFORM).isNullOrBlank()) {
-            refreshHomeOnResume = false
-            homePage()
+        if (intent.getStringExtra(EXTRA_PLATFORM).isNullOrBlank()) {
+            if (refreshHomeOnResume) {
+                refreshHomeOnResume = false
+                homePage()
+            }
+            if (!audioModelsReady && audioPreloadNeedsRetry) startAudioModelPreparation()
         }
+    }
+
+    override fun onDestroy() {
+        audioModelPreloader?.close()
+        audioModelPreloader = null
+        super.onDestroy()
     }
 
     private fun dp(v: Int): Int =
@@ -170,6 +192,9 @@ class PlatformHubActivity : AppCompatActivity() {
             "\u0627\u062e\u062a\u0631 \u0627\u0644\u0645\u0646\u0635\u0629 \u0627\u0644\u062a\u064a \u062a\u0631\u064a\u062f \u0627\u0633\u062a\u062e\u062f\u0627\u0645\u0647\u0627. \u062a\u062e\u062a\u0644\u0641 \u0627\u0644\u0648\u0638\u0627\u0626\u0641 \u0627\u0644\u0645\u062a\u0627\u062d\u0629 \u0628\u062d\u0633\u0628 \u0625\u0645\u0643\u0627\u0646\u0627\u062a \u0627\u0644\u062c\u0647\u0627\u0632 \u0648\u0627\u0644\u0645\u0646\u0635\u0629."
         )
 
+        // PSLINK_AUDIO_MODEL_PRELOAD_V1
+        addAudioModelPreparationCard(root)
+
         platformCard(
             root,
             PLAYSTATION,
@@ -220,6 +245,114 @@ class PlatformHubActivity : AppCompatActivity() {
             "\u062a\u0648\u0627\u0641\u0642 \u0627\u0644\u0645\u0646\u0635\u0627\u062a",
             "\u062a\u062e\u062a\u0644\u0641 \u0627\u0644\u0645\u064a\u0632\u0627\u062a \u0648\u0627\u0644\u062e\u0635\u0627\u0626\u0635 \u0627\u0644\u0645\u062f\u0639\u0648\u0645\u0629 \u0645\u0646 \u0645\u0646\u0635\u0629 \u0625\u0644\u0649 \u0623\u062e\u0631\u0649 \u0628\u062d\u0633\u0628 \u0625\u0645\u0643\u0627\u0646\u0627\u062a \u0627\u0644\u062c\u0647\u0627\u0632 \u0648\u0627\u0644\u0646\u0638\u0627\u0645 \u0648\u0637\u0631\u0642 \u0627\u0644\u0627\u062a\u0635\u0627\u0644 \u0627\u0644\u0645\u062a\u0627\u062d\u0629. \u0644\u0630\u0644\u0643 \u0642\u062f \u062a\u062a\u0648\u0641\u0631 \u0628\u0639\u0636 \u0627\u0644\u0648\u0638\u0627\u0626\u0641 \u0639\u0644\u0649 \u0645\u0646\u0635\u0627\u062a \u0645\u062d\u062f\u062f\u0629 \u062f\u0648\u0646 \u063a\u064a\u0631\u0647\u0627\u060c \u0648\u0646\u0633\u0639\u0649 \u0625\u0644\u0649 \u062a\u0642\u062f\u064a\u0645 \u0623\u0641\u0636\u0644 \u062a\u062c\u0631\u0628\u0629 \u0645\u0645\u0643\u0646\u0629 \u0644\u0643\u0644 \u0645\u0646\u0635\u0629."
         )
+    }
+
+    // PSLINK_AUDIO_MODEL_PRELOAD_V1: persistent, user-visible model setup state.
+    private fun addAudioModelPreparationCard(root: LinearLayout) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(dp(16), dp(15), dp(16), dp(16))
+            background = cardBackground()
+        }
+        root.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+        text(card, "تجهيز محركات الترجمة الصوتية", 18f, white, true)
+        text(
+            card,
+            "يُجهّز التطبيق نموذج فهم صوت اللعبة ونموذج الترجمة العربية مرة واحدة. تابع الحالة هنا؛ لن يعيد تنزيل الملفات بعد اكتمالها.",
+            13f, muted, false, 7
+        )
+        audioModelStatusView = TextView(this).apply {
+            text = lastAudioModelStatus
+            textSize = 13f
+            setTextColor(white)
+            textDirection = View.TEXT_DIRECTION_RTL
+            gravity = Gravity.START
+            setLineSpacing(dp(3).toFloat(), 1.03f)
+        }
+        card.addView(audioModelStatusView, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        audioModelProgressView = ProgressBar(
+            this, null, android.R.attr.progressBarStyleHorizontal
+        ).apply {
+            max = 100
+            progress = audioModelProgressPercent
+            isIndeterminate = audioModelProgressIndeterminate
+        }
+        card.addView(audioModelProgressView, LinearLayout.LayoutParams(-1, dp(8)).apply { topMargin = dp(10) })
+        audioModelRetryButton = Button(this).apply {
+            text = if (audioModelsReady) "اكتمل التجهيز" else "إعادة المحاولة"
+            isAllCaps = false
+            isEnabled = !audioModelsReady && audioPreloadNeedsRetry
+            setTextColor(white)
+            background = cardBackground(blue)
+            setOnClickListener { startAudioModelPreparation() }
+        }
+        card.addView(audioModelRetryButton, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(10) })
+    }
+
+    private fun startAudioModelPreparation() {
+        if (audioModelsReady || !intent.getStringExtra(EXTRA_PLATFORM).isNullOrBlank()) return
+        audioPreloadNeedsRetry = false
+        audioModelRetryButton?.isEnabled = false
+        lastAudioModelStatus = "جارٍ فحص ملفات محركات الترجمة الصوتية…"
+        audioModelStatusView?.text = lastAudioModelStatus
+        audioModelProgressIndeterminate = true
+        audioModelProgressView?.isIndeterminate = true
+
+        val preloader = audioModelPreloader ?: LiveAudioDialogueTranslator(
+            this,
+            null,
+            {},
+            { message -> runOnUiThread { updateAudioModelPreparationStatus(message) } }
+        ).also { audioModelPreloader = it }
+
+        preloader.prepareAssets { success ->
+            if (isFinishing || isDestroyed) return@prepareAssets
+            audioModelsReady = success
+            audioPreloadNeedsRetry = !success
+            if (success) {
+                updateAudioModelPreparationStatus("اكتمل تجهيز محركي الترجمة الصوتية. يمكنك بدء اللعب واختيار الترجمة الصوتية.")
+                audioModelRetryButton?.apply {
+                    text = "اكتمل التجهيز"
+                    isEnabled = false
+                }
+            } else {
+                audioModelRetryButton?.apply {
+                    text = "إعادة المحاولة"
+                    isEnabled = true
+                }
+            }
+        }
+    }
+
+    private fun updateAudioModelPreparationStatus(message: String) {
+        lastAudioModelStatus = message
+        audioModelStatusView?.text = message
+        val percent = Regex("([0-9]{1,3})%").find(message)?.groupValues?.get(1)?.toIntOrNull()
+        if (percent != null) {
+            audioModelProgressPercent = percent.coerceIn(0, 100)
+            audioModelProgressIndeterminate = false
+        } else if (message.contains("ML Kit") || message.contains("فحص") ||
+            message.contains("التحقق") || message.contains("تثبيت")) {
+            audioModelProgressIndeterminate = true
+        } else if (message.contains("Wi-Fi") || message.contains("تعذر")) {
+            audioModelProgressPercent = 0
+            audioModelProgressIndeterminate = false
+        } else if (message.contains("اكتمل")) {
+            audioModelProgressPercent = 100
+            audioModelProgressIndeterminate = false
+        }
+        audioModelProgressView?.apply {
+            isIndeterminate = audioModelProgressIndeterminate
+            progress = audioModelProgressPercent
+        }
+        if (message.contains("Wi-Fi") || message.contains("تعذر")) {
+            audioPreloadNeedsRetry = true
+            audioModelRetryButton?.apply {
+                text = "إعادة المحاولة"
+                isEnabled = true
+            }
+        }
     }
 
     private fun platformCard(

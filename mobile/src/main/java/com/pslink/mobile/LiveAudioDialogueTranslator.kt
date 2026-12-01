@@ -2,11 +2,15 @@
 package com.pslink.mobile
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.common.model.DownloadConditions
+import com.google.mlkit.common.model.RemoteModelManager
 import com.google.mlkit.nl.translate.Translation
+import com.google.mlkit.nl.translate.TranslateRemoteModel
 import com.google.mlkit.nl.translate.Translator
 import com.google.mlkit.nl.translate.TranslatorOptions
 import com.pslink.mobile.capture.PhoneReceiverServer
@@ -52,6 +56,7 @@ class LiveAudioDialogueTranslator(
         Thread(runnable, "PSLink-Audio-Dialogue").apply { isDaemon = true }
     }
     private val running = AtomicBoolean(false)
+    private val preparing = AtomicBoolean(false)
     private val accepting = AtomicBoolean(false)
     private val closed = AtomicBoolean(false)
     private val workerIds = AtomicLong(0L)
@@ -66,6 +71,96 @@ class LiveAudioDialogueTranslator(
     private var lastPartialSubmittedAtMs = 0L
 
     val isRunning: Boolean get() = running.get()
+
+    // PSLINK_AUDIO_MODEL_PRELOAD_V1: prepare both offline models before a game session.
+    fun prepareAssets(onFinished: (Boolean) -> Unit = {}) {
+        if (closed.get() || running.get() || !preparing.compareAndSet(false, true)) return
+        try {
+            executor.execute {
+                var model: Model? = null
+                var translator: Translator? = null
+                var failure: Exception? = null
+                try {
+                    emitStatus("جارٍ فحص ملفات محركات الترجمة الصوتية…")
+                    val expectedDirectory = File(
+                        File(appContext.noBackupFilesDir, "pslink-models"),
+                        MODEL_DIRECTORY
+                    )
+                    val voskReady = hasRequiredModelFiles(expectedDirectory)
+                    // English is built into ML Kit; Arabic is the model that must be downloaded.
+                    val remoteModel = TranslateRemoteModel.Builder(
+                        com.google.mlkit.nl.translate.TranslateLanguage.ARABIC
+                    ).build()
+                    val translationReady = Tasks.await(
+                        RemoteModelManager.getInstance().isModelDownloaded(remoteModel)
+                    )
+
+                    if (!voskReady || !translationReady) {
+                        if (!isWifiConnected()) {
+                            throw IllegalStateException("بانتظار اتصال Wi-Fi لتنزيل نماذج الترجمة الصوتية")
+                        }
+                    }
+
+                    val modelDirectory = if (voskReady) {
+                        emitStatus("نموذج Vosk موجود مسبقًا؛ لا حاجة لإعادة تنزيله.")
+                        expectedDirectory
+                    } else {
+                        ensureModelDirectory()
+                    }
+                    emitStatus("جارٍ التحقق من محرك التعرف الصوتي Vosk…")
+                    model = Model(modelDirectory.absolutePath)
+
+                    translator = Translation.getClient(
+                        TranslatorOptions.Builder()
+                            .setSourceLanguage(com.google.mlkit.nl.translate.TranslateLanguage.ENGLISH)
+                            .setTargetLanguage(com.google.mlkit.nl.translate.TranslateLanguage.ARABIC)
+                            .build()
+                    )
+                    if (translationReady) {
+                        emitStatus("نموذج ترجمة ML Kit موجود مسبقًا؛ لا حاجة لإعادة تنزيله.")
+                    } else {
+                        emitStatus("جارٍ تنزيل نموذج ترجمة ML Kit الإنجليزية إلى العربية…")
+                        Tasks.await(
+                            translator.downloadModelIfNeeded(
+                                DownloadConditions.Builder().requireWifi().build()
+                            )
+                        )
+                    }
+                    emitStatus("اكتمل تجهيز محركي الترجمة الصوتية. الترجمة الصوتية جاهزة للاستخدام.")
+                } catch (error: LinkageError) {
+                    failure = IllegalStateException(
+                        "مكتبة Vosk الأصلية غير متاحة لمعمارية هذا الجهاز أو تعذر تحميلها",
+                        error
+                    )
+                } catch (error: Exception) {
+                    failure = error
+                } finally {
+                    runCatching { translator?.close() }
+                    runCatching { model?.close() }
+                    preparing.set(false)
+                    if (failure != null) {
+                        emitStatus("تعذر تجهيز نماذج الترجمة الصوتية: ${failure.message ?: "خطأ غير معروف"}")
+                    }
+                    val success = failure == null
+                    mainHandler.post {
+                        if (!closed.get()) onFinished(success)
+                    }
+                }
+            }
+        } catch (error: Exception) {
+            preparing.set(false)
+            emitStatus("تعذر بدء تجهيز نماذج الترجمة الصوتية: ${error.message ?: "خطأ غير معروف"}")
+            onFinished(false)
+        }
+    }
+
+    private fun isWifiConnected(): Boolean {
+        val manager = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return false
+        val network = manager.activeNetwork ?: return false
+        val capabilities = manager.getNetworkCapabilities(network) ?: return false
+        return capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+    }
 
     fun start() {
         if (closed.get() || !running.compareAndSet(false, true)) return
@@ -334,6 +429,7 @@ class LiveAudioDialogueTranslator(
             }
             val digest = MessageDigest.getInstance("SHA-256")
             var total = 0L
+            var lastReportedPercent = -5
             BufferedInputStream(connection.inputStream).use { input ->
                 FileOutputStream(destination).use { output ->
                     val buffer = ByteArray(32 * 1024)
@@ -341,6 +437,11 @@ class LiveAudioDialogueTranslator(
                         val count = input.read(buffer)
                         if (count < 0) break
                         total += count
+                        val percent = ((total * 100L) / MODEL_ARCHIVE_BYTES).toInt().coerceIn(0, 100)
+                        if (percent >= lastReportedPercent + 5) {
+                            lastReportedPercent = (percent / 5) * 5
+                            emitStatus("تنزيل نموذج Vosk: $percent%")
+                        }
                         if (total > MODEL_ARCHIVE_BYTES) throw IllegalStateException("حجم نموذج Vosk أكبر من المتوقع")
                         digest.update(buffer, 0, count)
                         output.write(buffer, 0, count)
