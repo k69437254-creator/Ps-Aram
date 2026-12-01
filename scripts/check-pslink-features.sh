@@ -8,7 +8,9 @@ need() {
 }
 need mobile/src/main/java/com/pslink/mobile/LiveGameTranslator.kt 'PixelCopy.request(surface, bitmap'
 need mobile/src/main/java/com/pslink/mobile/LiveCaptionOverlayView.kt 'TextDirectionHeuristics.RTL'
-need mobile/src/main/java/com/pslink/mobile/LiveGameTranslator.kt 'translator.translate(line.source).awaitResult()'
+need mobile/src/main/java/com/pslink/mobile/LiveGameTranslator.kt 'private suspend fun resolveCaptionLines('
+need mobile/src/main/java/com/pslink/mobile/LiveGameTranslator.kt 'val captions = resolveCaptionLines(detected) { original ->'
+need mobile/src/main/java/com/pslink/mobile/LiveGameTranslator.kt 'translator.translate(original).awaitResult().trim()'
 need mobile/src/main/java/com/pslink/mobile/LiveGameTranslator.kt 'activeTranslator = if (arabicOcr) null else Translation.getClient('
 need mobile/src/main/java/com/pslink/mobile/LiveGameTranslator.kt 'assets.open("tessdata/ara.traineddata")'
 need mobile/src/main/java/com/pslink/mobile/LiveGameTranslator.kt 'activity.cacheDir.absolutePath + File.separator'
