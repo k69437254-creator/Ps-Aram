@@ -56,6 +56,33 @@
     };
   }
 
+
+  // PSLINK_SPATIAL_CAPTION_FIT_V1: expand around source glyphs so Arabic is readable without drifting away.
+  function fitCaptionBox(mapped, rect, baseFontSize) {
+    if (!mapped || !rect || rect.width <= 0 || rect.height <= 0) return null;
+    var fontSize = clamp(baseFontSize || 24, 14, 36);
+    var maxWidth = Math.max(24, rect.width * 0.92);
+    var maxHeight = Math.max(32, rect.height * 0.22);
+    var desiredWidth = String(mapped.text || "").length * fontSize * 0.56 + 26;
+    var width = clamp(Math.max(mapped.width + 18, desiredWidth), Math.min(112, maxWidth), maxWidth);
+    var estimatedLines = clamp(Math.ceil(desiredWidth / Math.max(1, width - 20)), 1, 3);
+    var height = clamp(Math.max(mapped.height + 14, fontSize * 1.28 * estimatedLines + 14),
+      Math.min(42, maxHeight), maxHeight);
+    var centerX = mapped.left + mapped.width / 2;
+    var centerY = mapped.top + mapped.height / 2;
+    var minLeft = rect.left + 3;
+    var maxLeft = rect.left + rect.width - width - 3;
+    var minTop = rect.top + 3;
+    var maxTop = rect.top + rect.height - height - 3;
+    return {
+      left: clamp(centerX - width / 2, minLeft, Math.max(minLeft, maxLeft)),
+      top: clamp(centerY - height / 2, minTop, Math.max(minTop, maxTop)),
+      width: width,
+      height: height,
+      fontSize: fontSize
+    };
+  }
+
   function clear() {
     if (typeof document === "undefined") return;
     var old = document.getElementById("pslink-spatial-overlay");
@@ -66,7 +93,7 @@
     if (typeof document === "undefined") return false;
 
     var lines = message && Array.isArray(message.lines)
-      ? message.lines.slice(0, 3) : [];
+      ? message.lines.slice(0, 8) : [];
 
     clear();
     if (!lines.length || !target ||
@@ -96,16 +123,18 @@
     lines.forEach(function (line) {
       var mapped = mapLine(line, rect);
       if (!mapped) return;
+      var fitted = fitCaptionBox(mapped, rect, clamp(rect.width * 0.020, 16, 36));
+      if (!fitted) return;
 
       var item = document.createElement("div");
       item.className = "pslink-caption-box";
       item.textContent = mapped.text;
       item.setAttribute("dir", mapped.direction);
       item.style.position = "absolute";
-      item.style.left = mapped.left + "px";
-      item.style.top = mapped.top + "px";
-      item.style.width = Math.max(24, mapped.width) + "px";
-      item.style.height = Math.max(20, mapped.height) + "px";
+      item.style.left = fitted.left + "px";
+      item.style.top = fitted.top + "px";
+      item.style.width = fitted.width + "px";
+      item.style.height = fitted.height + "px";
       item.style.boxSizing = "border-box";
       item.style.display = "flex";
       item.style.alignItems = "center";
@@ -113,9 +142,10 @@
       item.style.padding = "2px 7px";
       item.style.overflow = "hidden";
       item.style.textAlign = "center";
-      item.style.fontSize = "clamp(16px, 2.2vw, 36px)";
+      item.style.fontSize = fitted.fontSize + "px";
       item.style.fontWeight = "700";
-      item.style.lineHeight = "1.25";
+      item.style.lineHeight = "1.22";
+      item.style.overflowWrap = "anywhere";
       item.style.color = "#fff";
       item.style.background = "rgba(0,0,0,.84)";
       item.style.border = "1px solid rgba(255,255,255,.3)";
@@ -134,7 +164,8 @@
     render: render,
     clear: clear,
     computeContentRect: computeContentRect,
-    mapLine: mapLine
+    mapLine: mapLine,
+    fitCaptionBox: fitCaptionBox
   };
 
   if (typeof module !== "undefined" && module.exports) {

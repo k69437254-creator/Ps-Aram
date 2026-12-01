@@ -651,7 +651,7 @@ class PhoneReceiverServer(
      */
     private fun publishCaptions(lines: List<LiveGameTranslator.CaptionLine>, timestampNs: Long): Boolean {
         if (serverScope == null || timestampNs <= 0L) return false
-        val boundedLines = lines.take(3)
+        val boundedLines = lines.take(8)
         val array = org.json.JSONArray()
         boundedLines.forEach { line ->
             val text = line.translated.take(1000).trim()

@@ -4,7 +4,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 python3 scripts/validate_package.py
 bash -n scripts/bootstrap.sh scripts/build.sh scripts/push-github.sh scripts/check-ps5-wiring.sh
-python3 -m py_compile scripts/prepare_upstream.py scripts/validate_package.py scripts/prepare_pslink_upstream.py scripts/prepare_pslink_stream_recording.py scripts/prepare_pslink_audio_recording.py scripts/prepare_pslink_complete_fix.py scripts/prepare_pslink_live_tv_streaming.py scripts/prepare_pslink_gameplay_experience.py
+python3 -m py_compile scripts/prepare_upstream.py scripts/validate_package.py scripts/prepare_pslink_upstream.py scripts/prepare_pslink_stream_recording.py scripts/prepare_pslink_audio_recording.py scripts/prepare_pslink_complete_fix.py scripts/prepare_pslink_live_tv_streaming.py scripts/prepare_pslink_live_captions.py scripts/prepare_pslink_gameplay_experience.py
 # PSLINK_REMAINING_REPAIRS_V3: tests for Chiaki PCM -> AAC -> HLS routing and PTS ordering
 python3 tests/test_hls_audio_repair_contracts.py
 python3 tests/test_pslink_native_audio_callback_guard.py
@@ -16,6 +16,7 @@ for regression_test in \
     "tests/test_pslink_audio_track_recovery.py" \
     "tests/test_pslink_audit_contracts.py" \
     "tests/test_v2_protocol_source_contracts.py" \
+    "tests/test_pslink_live_caption_pipeline.py" \
     "receivers/roku/tests/receiver_contract.test.py" \
 ; do
     [[ -f "$regression_test" ]] || { echo "Missing required PS Link regression test: $regression_test" >&2; exit 1; }

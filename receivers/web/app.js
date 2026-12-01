@@ -160,7 +160,7 @@
     clearSpatialCaptions();
 
     var lines = message && Array.isArray(message.lines) ? message.lines : [];
-    captionsNode.textContent = lines.slice(0, 3).map(function (line) {
+    captionsNode.textContent = lines.slice(0, 8).map(function (line) {
       if (typeof line === "string") return line;
       if (!line || typeof line !== "object") return "";
       return String(line.text || line.translation || line.source || "");

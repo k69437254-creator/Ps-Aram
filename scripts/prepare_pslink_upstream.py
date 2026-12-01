@@ -441,3 +441,13 @@ _pslink_gameplay_script = _pslink_gameplay_pathlib.Path(__file__).resolve().pare
 if not _pslink_gameplay_script.is_file():
     raise SystemExit(f"Missing PS Link gameplay experience overlay: {_pslink_gameplay_script}")
 _pslink_gameplay_subprocess.run([_pslink_gameplay_sys.executable, str(_pslink_gameplay_script), "--runtime"], check=True)
+
+# PSLINK_LIVE_CAPTIONS_AUTORUN_V1
+# Reapply the live caption pipeline and settings menu after all pinned Chiaki overlays.
+import pathlib as _pslink_live_captions_pathlib
+import subprocess as _pslink_live_captions_subprocess
+import sys as _pslink_live_captions_sys
+_pslink_live_captions_script = _pslink_live_captions_pathlib.Path(__file__).resolve().parent / "prepare_pslink_live_captions.py"
+if not _pslink_live_captions_script.is_file():
+    raise SystemExit(f"Missing PS Link live captions overlay: {_pslink_live_captions_script}")
+_pslink_live_captions_subprocess.run([_pslink_live_captions_sys.executable, str(_pslink_live_captions_script), "--from-bootstrap"], check=True)

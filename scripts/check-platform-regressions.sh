@@ -35,6 +35,7 @@ echo
 echo "===== RECEIVER BEHAVIOR REGRESSION TESTS ====="
 node receivers/platform-tests/platform-app.test.js
 node receivers/platform-tests/vidaa.test.js
+node receivers/shared/tests/spatial-captions.test.js
 node receivers/web/tests/protocol.test.js
 node receivers/web/tests/receiver.test.js
 node receivers/web/tests/hls-integration.test.js
@@ -44,6 +45,7 @@ node receivers/xbox-edge/tests/receiver.test.js
 node receivers/xbox-edge/tests/lifecycle.test.js
 python3 receivers/roku/tests/receiver_contract.test.py
 python3 -m unittest tests.test_pslink_audit_contracts tests.test_v2_protocol_source_contracts
+python3 -m unittest tests.test_pslink_live_caption_pipeline
 echo
 
 echo "===== PLATFORM JSON AND PACKAGE STRUCTURE ====="
@@ -107,3 +109,5 @@ echo "===== RESULT ====="
 echo "PLATFORM_REGRESSION_GATE=PASS"
 echo "NOTE: This validates source, protocol behavior, manifests and script syntax."
 echo "It does not certify vendor packaging, physical-device playback, A/V sync or long-session stability."
+
+# PSLINK_LIVE_CAPTION_REGRESSION_TESTS_V1

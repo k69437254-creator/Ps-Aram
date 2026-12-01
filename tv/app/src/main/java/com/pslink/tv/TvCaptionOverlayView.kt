@@ -16,23 +16,29 @@ import android.view.View
 import kotlin.math.max
 import kotlin.math.min
 
-/** Draws Arabic in the OCR source bounds over the decoded PS5 image. */
+/** PSLINK_SPATIAL_TV_CAPTION_V1: replace source text in its detected on-video region. */
 class TvCaptionOverlayView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
 ) : View(context, attrs) {
     private var lines: List<TvCaptionLine> = emptyList()
     private val density = resources.displayMetrics.density
-    private val background = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; alpha = 255; style = Paint.Style.FILL }
+    private val background = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.BLACK
+        alpha = 238
+        style = Paint.Style.FILL
+    }
     private val text = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
-        typeface = Typeface.create("sans-serif", Typeface.BOLD)
-        textSize = 28f * density
+        typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        textSize = 25f * density
         isSubpixelText = true
+        setShadowLayer(1f * density, 0f, 1f * density, Color.BLACK)
     }
 
     fun setCaptions(next: List<TvCaptionLine>) {
-        lines = next.take(3)
+        lines = next.filter { it.text.isNotBlank() && it.left in 0f..1f && it.top in 0f..1f &&
+            it.right in 0f..1f && it.bottom in 0f..1f && it.right > it.left && it.bottom > it.top }.take(8)
         visibility = if (lines.isEmpty()) INVISIBLE else VISIBLE
         invalidate()
     }
@@ -40,35 +46,49 @@ class TvCaptionOverlayView @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         if (width <= 0 || height <= 0) return
+        val maxBoxWidth = (width * 0.94f).coerceAtLeast(64f * density)
+        val maxBoxHeight = min(height * 0.22f, 112f * density).coerceAtLeast(42f * density)
         lines.forEach { line ->
             val sourceLeft = line.left * width
             val sourceTop = line.top * height
             val sourceRight = line.right * width
             val sourceBottom = line.bottom * height
-            val centerX = (sourceLeft + sourceRight) / 2f
-            val centerY = (sourceTop + sourceBottom) / 2f
-            val desired = text.measureText(line.text) + 52f * density
-            val boxWidth = min(width * 0.92f, max(sourceRight - sourceLeft + 28f * density, desired))
-            val boxHeight = min(height * 0.18f, max(sourceBottom - sourceTop + 24f * density, 54f * density))
-            val box = RectF(
-                (centerX - boxWidth / 2f).coerceAtLeast(4f * density),
-                (centerY - boxHeight / 2f).coerceAtLeast(4f * density),
-                (centerX + boxWidth / 2f).coerceAtMost(width - 4f * density),
-                (centerY + boxHeight / 2f).coerceAtMost(height - 4f * density)
-            )
-            if (box.width() <= 0f || box.height() <= 0f) return@forEach
-            canvas.drawRoundRect(box, 8f * density, 8f * density, background)
-            val paddingX = 20f * density
-            val contentWidth = (box.width() - paddingX * 2f).toInt().coerceAtLeast(24)
-            text.textSize = min(29f * density, max(17f * density, box.height() * 0.48f))
-            val layout = StaticLayout.Builder
+            val sourceWidth = max(1f, sourceRight - sourceLeft)
+            val sourceHeight = max(1f, sourceBottom - sourceTop)
+            val paddingX = 12f * density
+            val paddingY = 7f * density
+            text.textSize = min(28f * density, max(16f * density, sourceHeight * 0.68f))
+            val desired = text.measureText(line.text) + paddingX * 2f
+            val boxWidth = min(maxBoxWidth, max(sourceWidth + paddingX * 2f, min(desired, maxBoxWidth)))
+            val contentWidth = (boxWidth - paddingX * 2f).toInt().coerceAtLeast(48)
+            var layout = StaticLayout.Builder
                 .obtain(line.text, 0, line.text.length, text, contentWidth)
                 .setAlignment(Layout.Alignment.ALIGN_CENTER)
                 .setTextDirection(TextDirectionHeuristics.RTL)
                 .setIncludePad(false)
                 .setMaxLines(2)
                 .setEllipsize(android.text.TextUtils.TruncateAt.END)
+                .setLineSpacing(0f, 1.03f)
                 .build()
+            var boxHeight = min(maxBoxHeight, maxOf(sourceHeight + paddingY * 2f, layout.height + paddingY * 2f, 44f * density))
+            if (layout.height + paddingY * 2f > maxBoxHeight) {
+                text.textSize = max(14f * density, text.textSize * 0.82f)
+                layout = StaticLayout.Builder
+                    .obtain(line.text, 0, line.text.length, text, contentWidth)
+                    .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                    .setTextDirection(TextDirectionHeuristics.RTL)
+                    .setIncludePad(false)
+                    .setMaxLines(2)
+                    .setEllipsize(android.text.TextUtils.TruncateAt.END)
+                    .build()
+                boxHeight = min(maxBoxHeight, maxOf(sourceHeight + paddingY * 2f, layout.height + paddingY * 2f, 44f * density))
+            }
+            val centerX = (sourceLeft + sourceRight) / 2f
+            val centerY = (sourceTop + sourceBottom) / 2f
+            val left = (centerX - boxWidth / 2f).coerceIn(3f * density, width - boxWidth - 3f * density)
+            val top = (centerY - boxHeight / 2f).coerceIn(3f * density, height - boxHeight - 3f * density)
+            val box = RectF(left, top, left + boxWidth, top + boxHeight)
+            canvas.drawRoundRect(box, 9f * density, 9f * density, background)
             canvas.save()
             canvas.translate(box.left + paddingX, box.centerY() - layout.height / 2f)
             layout.draw(canvas)

@@ -93,3 +93,16 @@ console.log("PASS: Invalid caption rejection");
 console.log("PASS: Invalid viewport rejection");
 console.log("PASS: Normalized coordinate clamping");
 console.log("Spatial captions tests passed.");
+
+// adaptive source-aligned Arabic caption box
+const fitted = captions.fitCaptionBox(
+  { text: "هذه ترجمة عربية أطول من النص الإنجليزي", left: 450, top: 500, width: 120, height: 22 },
+  { left: 0, top: 0, width: 1280, height: 720 },
+  26
+);
+assert.ok(fitted, "Long Arabic line should receive a fitted box");
+assert.ok(fitted.width > 120, "Fitted box should expand around the original English glyphs");
+assert.ok(fitted.height >= 42, "Fitted box should be tall enough for Arabic glyphs");
+assert.ok(fitted.left >= 0 && fitted.top >= 0, "Fitted box should not start outside the video");
+assert.ok(fitted.left + fitted.width <= 1280, "Fitted box should not exceed video width");
+assert.ok(fitted.top + fitted.height <= 720, "Fitted box should not exceed video height");

@@ -14,7 +14,7 @@ need mobile/src/main/java/com/pslink/mobile/LiveGameTranslator.kt 'assets.open("
 need mobile/src/main/java/com/pslink/mobile/LiveGameTranslator.kt 'activity.cacheDir.absolutePath + File.separator'
 need mobile/src/main/java/com/pslink/mobile/LiveGameTranslator.kt 'TessBaseAPI.OEM_DEFAULT'
 need mobile/src/main/java/com/pslink/mobile/LiveGameTranslator.kt 'StableTextGate(requiredMatches = 2)'
-need mobile/src/main/java/com/pslink/mobile/LiveGameTranslator.kt 'stableTextGate.offer(signature)'
+need mobile/src/main/java/com/pslink/mobile/LiveGameTranslator.kt 'state.stability.offer(key, now)'
 need mobile/src/main/java/com/pslink/mobile/PsLinkScreenshot.kt 'MediaStore.Images.Media.RELATIVE_PATH'
 need mobile/src/main/java/com/pslink/mobile/capture/ScreenRecordingService.kt 'MediaProjectionManager'
 need mobile/src/main/java/com/pslink/mobile/capture/ScreenRecordingService.kt 'MediaRecorder.VideoEncoder.H264'
@@ -152,3 +152,15 @@ if [[ -f "$ROOT/third_party/chiaki-ng/android/app/src/main/res/layout/fragment_c
   grep -Fq 'PSLINK_STICK_BOUNDS_V1' "$ROOT/third_party/chiaki-ng/android/app/src/main/java/com/metallic/chiaki/touchcontrols/AnalogStickView.kt"
 fi
 echo "PS Link landscape gameplay and dialogue-caption checks passed."
+
+# PSLINK_LIVE_CAPTION_PIPELINE_CHECKS_V1
+need mobile/src/main/java/com/pslink/mobile/LiveGameTranslator.kt 'PSLINK_LIVE_CAPTION_SCOPE_V1'
+need mobile/src/main/java/com/pslink/mobile/LiveGameTranslator.kt 'private const val SAMPLE_INTERVAL_MS = 250L'
+need mobile/src/main/java/com/pslink/mobile/LiveCaptionOverlayView.kt 'PSLINK_SPATIAL_PHONE_CAPTION_V1'
+need mobile/src/main/java/com/pslink/mobile/LiveGameTranslator.kt 'private fun publishCaptionGeometry'
+need receivers/shared/pslink-spatial-captions.js 'PSLINK_SPATIAL_CAPTION_FIT_V1'
+need scripts/prepare_pslink_live_captions.py 'PSLINK_LIVE_CAPTIONS_AUTORUN_V1'
+if [[ -f "$ROOT/third_party/chiaki-ng/android/app/src/main/java/com/metallic/chiaki/stream/StreamActivity.kt" ]]; then
+  grep -Fq 'PSLINK_CAPTION_SCOPE_PICKER_V1' "$ROOT/third_party/chiaki-ng/android/app/src/main/java/com/metallic/chiaki/stream/StreamActivity.kt"
+fi
+echo "PS Link live Arabic caption pipeline source checks passed."

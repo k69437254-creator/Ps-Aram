@@ -134,6 +134,17 @@ def ensure_sample_timestamp(src: str) -> str:
 
 
 def ensure_caption_clear_paths(src: str) -> str:
+    if "PSLINK_LIVE_CAPTION_SCOPE_V1" in src:
+        required = (
+            "resetCaptionCache()",
+            "private fun clearCaptionOutput(timestampNs: Long)",
+            "tvClient?.sendCaptions(emptyList(), timestampNs, sessionId)",
+            "PhoneReceiverServer.publishCaptionsToReceivers(emptyList(), timestampNs)",
+            "clearCaptionOutput(samplePtsNs)",
+        )
+        if not all(token in src for token in required):
+            raise SystemExit("Live caption scope clear-path contract is incomplete")
+        return src
     """Ensure stop/pause clear both Android-TV and phone-side receiver captions."""
     for method, next_statement, label in (
         ("stop", "enabled = false", "clear TV captions when translation stops"),
@@ -274,6 +285,8 @@ def has_current_ocr_failure_clear_path(src: str) -> bool:
 
 
 def ensure_caption_geometry_signature(src: str) -> str:
+    if "PSLINK_LIVE_CAPTION_SCOPE_V1" in src and "resolveCaptionLines(detected)" in src and "publishCaptionGeometry" in src:
+        return src
     signature = re.compile(
         r'(?m)^(?P<indent>[ \t]*)val signature = detected\.joinToString\("\|"\) \{\n'
         r'(?P=indent)    "(?P<expression>\$\{it\.source\}@[^"\n]+)"$'
@@ -1158,7 +1171,7 @@ def patch_phone_translation() -> None:
     src = read(translator_path)
     interval_pattern = re.compile(
         r"(?m)^(?P<indent>[ \t]*)private const val SAMPLE_INTERVAL_MS = "
-        r"(?P<value>1_150|650|350)L$"
+        r"(?P<value>1_150|650|350|250)L$"
     )
     interval_matches = list(interval_pattern.finditer(src))
     if len(interval_matches) != 1:
@@ -1169,10 +1182,10 @@ def patch_phone_translation() -> None:
 
     interval_match = interval_matches[0]
     interval_indent = interval_match.group("indent")
-    if interval_match.group("value") != "350":
+    if interval_match.group("value") != "250":
         src = (
             src[:interval_match.start()]
-            + f"{interval_indent}private const val SAMPLE_INTERVAL_MS = 350L"
+            + f"{interval_indent}private const val SAMPLE_INTERVAL_MS = 250L"
             + src[interval_match.end():]
         )
 
@@ -1187,7 +1200,7 @@ def patch_phone_translation() -> None:
             raise SystemExit("Unexpected MAX_OCR_CHARS value; refusing to overwrite")
     else:
         interval_line = re.search(
-            r"(?m)^(?P<indent>[ \t]*)private const val SAMPLE_INTERVAL_MS = 350L$",
+            r"(?m)^(?P<indent>[ \t]*)private const val SAMPLE_INTERVAL_MS = 250L$",
             src,
         )
         if not interval_line:
@@ -1251,7 +1264,7 @@ def patch_phone_translation() -> None:
     new_send = '''                                    // The TV receives the exact OCR geometry so Arabic covers the
                                     // source dialogue in the streamed game image, not in a text panel.
                                     tvClient?.sendCaptions(captions, samplePtsNs)'''
-    if not re.search(
+    if "PSLINK_LIVE_CAPTION_SCOPE_V1" not in src and not re.search(
         r"tvClient\?\.sendCaptions\(captions,\s*samplePtsNs(?:,\s*sessionId)?\)",
         src,
     ):
@@ -1304,8 +1317,10 @@ def patch_phone_translation() -> None:
         "canvas.drawRoundRect(box",
         "layout.draw(canvas)",
     )
-    cinematic_phone_overlay_is_current = all(
-        marker in src for marker in cinematic_phone_overlay_markers
+    cinematic_phone_overlay_is_current = (
+        "PSLINK_SPATIAL_PHONE_CAPTION_V1" in src or all(
+            marker in src for marker in cinematic_phone_overlay_markers
+        )
     )
 
     if cinematic_phone_overlay_is_current:

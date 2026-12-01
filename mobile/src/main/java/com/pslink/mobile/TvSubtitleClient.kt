@@ -568,7 +568,7 @@ class TvSubtitleClient(
         if (sessionId.isNotBlank() && sessionId != this.sessionId) return
         val effectiveSessionId = this.sessionId
         val array = JSONArray()
-        lines.take(3).forEach { line ->
+        lines.take(8).forEach { line ->
             array.put(JSONObject()
                 .put("text", line.translated.take(1000))
                 .put("left", line.left.coerceIn(0f, 1f).toDouble())

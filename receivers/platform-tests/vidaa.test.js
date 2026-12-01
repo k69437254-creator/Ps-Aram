@@ -75,3 +75,18 @@ assert.strictEqual(vidaaTarget.state, "compatibility-pending",
 
 console.log("PS Link VIDAA User-Agent, capability, and remote-Back contract tests passed.");
 console.log("Note: these tests do not verify VIDAA installation, HLS decoding, audio, remote keys, or physical-TV behavior.");
+
+// PSLINK_VIDAA_SPATIAL_CAPTION_FIT_V1
+var spatialCaptions = require("../shared/pslink-spatial-captions.js");
+var sampleRect = { left: 0, top: 0, width: 1280, height: 720 };
+var fittedDialogue = spatialCaptions.fitCaptionBox({
+  text: "هذه ترجمة عربية أطول من النص الإنجليزي الأصلي",
+  left: 500, top: 600, width: 180, height: 28
+}, sampleRect, 28);
+assert.ok(fittedDialogue, "VIDAA must create an adaptive spatial Arabic caption box");
+assert.ok(fittedDialogue.width > 180, "Arabic caption box must expand beyond the English source glyph width");
+assert.ok(fittedDialogue.height >= 42, "Arabic caption box must have readable height");
+assert.ok(fittedDialogue.left >= sampleRect.left, "Caption must remain inside the visible video frame");
+assert.ok(fittedDialogue.top >= sampleRect.top, "Caption must remain inside the visible video frame");
+assert.ok(fittedDialogue.left + fittedDialogue.width <= sampleRect.width, "Caption must not overflow the video frame");
+assert.ok(fittedDialogue.top + fittedDialogue.height <= sampleRect.height, "Caption must not overflow the video frame");

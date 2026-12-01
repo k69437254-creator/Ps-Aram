@@ -308,8 +308,8 @@ class TvSubtitleServer(
         when (json.optString("kind")) {
             "captions" -> {
                 val array = json.optJSONArray("lines") ?: JSONArray()
-                val lines = ArrayList<TvCaptionLine>(3)
-                for (i in 0 until minOf(array.length(), 3)) {
+                val lines = ArrayList<TvCaptionLine>(8)
+                for (i in 0 until minOf(array.length(), 8)) {
                     val item = array.optJSONObject(i) ?: continue
                     val text = item.optString("text", "").take(1000).trim()
                     if (text.isBlank()) continue

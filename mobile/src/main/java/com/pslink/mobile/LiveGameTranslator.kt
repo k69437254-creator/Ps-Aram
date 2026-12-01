@@ -65,6 +65,8 @@ class LiveGameTranslator(
 ) {
     data class Language(val label: String, val code: String, val script: Script)
     enum class Script { LATIN, JAPANESE, CHINESE, KOREAN, ARABIC }
+    // PSLINK_LIVE_CAPTION_SCOPE_V1
+    enum class CaptionScope { DIALOGUE_ONLY, ALL_ON_SCREEN }
 
     companion object {
         val languages = listOf(
@@ -75,9 +77,12 @@ class LiveGameTranslator(
             Language("العربية", TranslateLanguage.ARABIC, Script.ARABIC)
         )
         // PSLINK_REMAINING_REPAIRS_V3_SAMPLING
-        private const val SAMPLE_INTERVAL_MS = 350L
+        private const val SAMPLE_INTERVAL_MS = 250L
         private const val MAX_OCR_CHARS = 160
         private const val MAX_CAPTURE_WIDTH = 960
+        private const val MAX_ALL_TEXT_LINES = 8
+        private const val MAX_CAPTION_LINE_STATES = 64
+        private const val CAPTION_LINE_CACHE_TTL_MS = 3_000L
         private const val TESSERACT_PSM_SPARSE_TEXT = 11
     }
 
@@ -110,20 +115,110 @@ class LiveGameTranslator(
     private val loopMutex = Mutex()
     private var lastSource = ""
     private var lastTranslation = ""
+    private var captionScope = CaptionScope.DIALOGUE_ONLY
+    private var lastGeometrySignature = ""
+    private data class CaptionLineState(
+        val stability: StableTextGate = StableTextGate(requiredMatches = 2),
+        var translated: String? = null,
+        var lastSeenElapsedMs: Long = 0L
+    )
+    private val captionLineStates = LinkedHashMap<String, CaptionLineState>()
     private val stableTextGate = StableTextGate(requiredMatches = 2)
     private var emptyFrameCount = 0
     private var consecutiveCaptureFailures = 0
 
     val isEnabled: Boolean get() = enabled
 
+    // PSLINK_LIVE_CAPTION_SCOPE_V1
+    fun setCaptionScope(value: String) {
+        val next = if (value.equals("all", ignoreCase = true)) {
+            CaptionScope.ALL_ON_SCREEN
+        } else {
+            CaptionScope.DIALOGUE_ONLY
+        }
+        if (next == captionScope) return
+        captionScope = next
+        resetCaptionCache()
+        val clearPtsNs = System.nanoTime()
+        onCaption(emptyList())
+        tvClient?.sendCaptions(emptyList(), clearPtsNs, sessionId)
+        PhoneReceiverServer.publishCaptionsToReceivers(emptyList(), clearPtsNs)
+        onStatus(if (next == CaptionScope.ALL_ON_SCREEN) {
+            "نطاق الترجمة: كل النصوص الظاهرة على الشاشة"
+        } else {
+            "نطاق الترجمة: الحوارات فقط"
+        })
+    }
+
+    private fun resetCaptionCache() {
+        lastSource = ""
+        lastTranslation = ""
+        lastGeometrySignature = ""
+        emptyFrameCount = 0
+        captionLineStates.clear()
+    }
+
+    private fun clearCaptionOutput(timestampNs: Long) {
+        onCaption(emptyList())
+        tvClient?.sendCaptions(emptyList(), timestampNs, sessionId)
+        PhoneReceiverServer.publishCaptionsToReceivers(emptyList(), timestampNs)
+        resetCaptionCache()
+    }
+
+    /** Stabilize each OCR line independently so changing HUD counters cannot block dialogue translation. */
+    private suspend fun resolveCaptionLines(
+        lines: List<CaptionLine>,
+        translate: suspend (String) -> String
+    ): List<CaptionLine> {
+        val now = SystemClock.elapsedRealtime()
+        val observedThisFrame = HashSet<String>()
+        val output = ArrayList<CaptionLine>(lines.size)
+        for (line in lines) {
+            val key = line.source.trim().lowercase().replace(Regex("\\s+"), " ")
+            if (key.isBlank()) continue
+            val state = captionLineStates.getOrPut(key) { CaptionLineState() }
+            state.lastSeenElapsedMs = now
+            if (state.translated.isNullOrBlank() && observedThisFrame.add(key) &&
+                state.stability.offer(key, now) != null) {
+                val translated = translate(line.source).trim()
+                currentCoroutineContext().ensureActive()
+                if (translated.isNotBlank()) state.translated = translated
+            }
+            state.translated?.takeIf { it.isNotBlank() }?.let { output.add(line.copy(translated = it)) }
+        }
+
+        val iterator = captionLineStates.entries.iterator()
+        while (iterator.hasNext()) {
+            val entry = iterator.next()
+            if (now - entry.value.lastSeenElapsedMs > CAPTION_LINE_CACHE_TTL_MS) iterator.remove()
+        }
+        while (captionLineStates.size > MAX_CAPTION_LINE_STATES) {
+            val oldest = captionLineStates.entries.minByOrNull { it.value.lastSeenElapsedMs }?.key ?: break
+            captionLineStates.remove(oldest)
+        }
+        return output
+    }
+
+    /** Publish only when Arabic text or its sub-percent position changes. */
+    private fun publishCaptionGeometry(lines: List<CaptionLine>, timestampNs: Long) {
+        val geometry = lines.joinToString("|") { line ->
+            "${line.translated.take(1000)}@${(line.left * 200f).toInt()},${(line.top * 200f).toInt()}," +
+                "${(line.right * 200f).toInt()},${(line.bottom * 200f).toInt()}"
+        }
+        if (geometry == lastGeometrySignature) return
+        lastGeometrySignature = geometry
+        lastSource = lines.joinToString("|") { it.source }
+        lastTranslation = lines.joinToString("\n") { it.translated }
+        onCaption(lines)
+        tvClient?.sendCaptions(lines, timestampNs, sessionId)
+        PhoneReceiverServer.publishCaptionsToReceivers(lines, timestampNs)
+    }
+
     fun start(languageCode: String = language.code) {
         val selected = languages.firstOrNull { it.code == languageCode } ?: languages.first()
         if (selected.code != language.code) {
             pause()
-            lastSource = ""
-            lastTranslation = ""
-            stableTextGate.reset()
-            emptyFrameCount = 0
+            resetCaptionCache()
             consecutiveCaptureFailures = 0
             onCaption(emptyList())
         }
@@ -137,10 +232,7 @@ class LiveGameTranslator(
         tvClient?.sendCaptions(emptyList(), clearPtsNs, sessionId)
         PhoneReceiverServer.publishCaptionsToReceivers(emptyList(), clearPtsNs)
         loop?.cancel()
-        lastSource = ""
-        lastTranslation = ""
-        emptyFrameCount = 0
-        stableTextGate.reset()
+        resetCaptionCache()
         onCaption(emptyList())
     }
 
@@ -154,10 +246,7 @@ class LiveGameTranslator(
         PhoneReceiverServer.publishCaptionsToReceivers(emptyList(), clearPtsNs)
         enabled = false
         pause()
-        lastSource = ""
-        lastTranslation = ""
-        stableTextGate.reset()
-        emptyFrameCount = 0
+        resetCaptionCache()
         consecutiveCaptureFailures = 0
         onCaption(emptyList())
     }
@@ -224,11 +313,7 @@ class LiveGameTranslator(
                                     if (tessAPI == null) {
                                         emptyFrameCount++
                                         if (emptyFrameCount >= 2 && lastSource.isNotEmpty()) {
-                                            lastSource = ""
-                                            lastTranslation = ""
-                                            onCaption(emptyList())
-                                            tvClient?.sendCaptions(emptyList(), samplePtsNs, sessionId)
-                                            PhoneReceiverServer.publishCaptionsToReceivers(emptyList(), samplePtsNs)
+                                            clearCaptionOutput(samplePtsNs)
                                         }
                                     } else {
                                         val arabicLines = withContext(Dispatchers.Default) {
@@ -242,12 +327,13 @@ class LiveGameTranslator(
                                                 val centerY = (line.top + line.bottom) / 2f
                                                 val width = line.right - line.left
                                                 val heightPixels = (line.bottom - line.top) * dialogueBitmap.height
-                                                centerY >= 0.05f && centerY <= 0.98f &&
-                                                    width >= 0.025f &&
-                                                    heightPixels >= 6f
+                                                centerY >= (if (captionScope == CaptionScope.ALL_ON_SCREEN) 0.005f else 0.05f) &&
+                                                    centerY <= (if (captionScope == CaptionScope.ALL_ON_SCREEN) 0.995f else 0.98f) &&
+                                                    width >= (if (captionScope == CaptionScope.ALL_ON_SCREEN) 0.008f else 0.025f) &&
+                                                    heightPixels >= (if (captionScope == CaptionScope.ALL_ON_SCREEN) 4f else 6f)
                                             }
                                             .sortedWith(compareBy({ it.top }, { it.left }))
-                                            .take(2)
+                                            .take(if (captionScope == CaptionScope.DIALOGUE_ONLY) 2 else MAX_ALL_TEXT_LINES)
                                             .map { line ->
                                                 CaptionLine(
                                                     source = line.text,
@@ -259,28 +345,15 @@ class LiveGameTranslator(
                                                 )
                                             }
                                             .toList()
-                                        val signature = detected.joinToString("|") { it.source }
                                         if (detected.isEmpty()) {
-                                            stableTextGate.offer("")
                                             emptyFrameCount++
                                             if (emptyFrameCount >= 2 && lastSource.isNotEmpty()) {
-                                                lastSource = ""
-                                                lastTranslation = ""
-                                                stableTextGate.reset()
-                                                onCaption(emptyList())
-                                                tvClient?.sendCaptions(emptyList(), samplePtsNs, sessionId)
-                                                PhoneReceiverServer.publishCaptionsToReceivers(emptyList(), samplePtsNs)
+                                                clearCaptionOutput(samplePtsNs)
                                             }
                                         } else {
                                             emptyFrameCount = 0
-                                            if (stableTextGate.offer(signature) != null &&
-                                                signature != lastSource) {
-                                                lastSource = signature
-                                                lastTranslation = detected.joinToString("\n") { it.translated }
-                                                onCaption(detected)
-                                                tvClient?.sendCaptions(detected, samplePtsNs, sessionId)
-                                                PhoneReceiverServer.publishCaptionsToReceivers(detected, samplePtsNs)
-                                            }
+                                            val captions = resolveCaptionLines(detected) { original -> original }
+                                            publishCaptionGeometry(captions, samplePtsNs)
                                         }
                                     }
                                 } else {
@@ -298,10 +371,10 @@ class LiveGameTranslator(
                                             val rect = line.boundingBox ?: return@mapNotNull null
                                             val sourceText = line.text.trim().replace(Regex("[\\t ]+"), " ")
                                             if (sourceText.length < 2 || sourceText.length > MAX_OCR_CHARS ||
-                                                rect.centerY() < dialogueBitmap.height * 0.05f ||
-                                                rect.centerY() > dialogueBitmap.height * 0.98f ||
-                                                rect.width() < dialogueBitmap.width * 0.025f ||
-                                                rect.height() < 6
+                                                rect.centerY() < dialogueBitmap.height * (if (captionScope == CaptionScope.ALL_ON_SCREEN) 0.005f else 0.05f) ||
+                                                rect.centerY() > dialogueBitmap.height * (if (captionScope == CaptionScope.ALL_ON_SCREEN) 0.995f else 0.98f) ||
+                                                rect.width() < dialogueBitmap.width * (if (captionScope == CaptionScope.ALL_ON_SCREEN) 0.008f else 0.025f) ||
+                                                rect.height() < (if (captionScope == CaptionScope.ALL_ON_SCREEN) 4 else 6)
                                             ) return@mapNotNull null
                                             CaptionLine(
                                                 source = sourceText,
@@ -313,43 +386,18 @@ class LiveGameTranslator(
                                             )
                                         }
                                         .sortedWith(compareBy<CaptionLine> { it.top }.thenBy { it.left })
-                                        .take(2)
-                                    val signature = detected.joinToString("|") {
-                                        "${it.source}@${(it.left * 1000).toInt()},${(it.top * 1000).toInt()},${(it.right * 1000).toInt()},${(it.bottom * 1000).toInt()}"
-                                    }
+                                        .take(if (captionScope == CaptionScope.DIALOGUE_ONLY) 2 else MAX_ALL_TEXT_LINES)
                                     if (detected.isEmpty()) {
-                                        stableTextGate.offer("")
                                         emptyFrameCount++
                                         if (emptyFrameCount >= 2 && lastSource.isNotEmpty()) {
-                                            lastSource = ""
-                                            lastTranslation = ""
-                                            stableTextGate.reset()
-                                            onCaption(emptyList())
-                                            tvClient?.sendCaptions(emptyList(), samplePtsNs, sessionId)
-                                            PhoneReceiverServer.publishCaptionsToReceivers(emptyList(), samplePtsNs)
+                                            clearCaptionOutput(samplePtsNs)
                                         }
                                     } else {
                                         emptyFrameCount = 0
-                                        if (stableTextGate.offer(signature) != null &&
-                                            signature != lastSource) {
-                                            val translatedLines = mutableListOf<String>()
-                                            for (line in detected) {
-                                                val translated = translator.translate(line.source).awaitResult().trim()
-                                                currentCoroutineContext().ensureActive()
-                                                translatedLines.add(translated)
-                                            }
-                                            val captions = detected.zip(translatedLines)
-                                                .mapNotNull { (line, translated) ->
-                                                    if (translated.isBlank()) null else line.copy(translated = translated)
-                                                }
-                                            lastSource = signature
-                                            lastTranslation = captions.joinToString("\n") { it.translated }
-                                            onCaption(captions)
-                                            // The TV receives the exact OCR geometry so Arabic covers the
-                                            // source dialogue in the streamed game image, not in a text panel.
-                                            tvClient?.sendCaptions(captions, samplePtsNs, sessionId)
-                                            PhoneReceiverServer.publishCaptionsToReceivers(captions, samplePtsNs)
+                                        val captions = resolveCaptionLines(detected) { original ->
+                                            translator.translate(original).awaitResult().trim()
                                         }
+                                        publishCaptionGeometry(captions, samplePtsNs)
                                     }
                                 }
                                 } finally {
@@ -367,7 +415,7 @@ class LiveGameTranslator(
                 } catch (error: Exception) {
                     if (generation == loopGeneration) {
                         enabled = false
-                        stableTextGate.reset()
+                        resetCaptionCache()
                         val clearPtsNs = System.nanoTime()
                         tvClient?.sendCaptions(emptyList(), clearPtsNs, sessionId)
                         PhoneReceiverServer.publishCaptionsToReceivers(emptyList(), clearPtsNs)
@@ -442,13 +490,17 @@ class LiveGameTranslator(
     }
 
 
-    // PSLINK_DIALOGUE_CROP_V1
+    // PSLINK_DIALOGUE_CROP_V1 + PSLINK_LIVE_CAPTION_SCOPE_V1
     private fun cropDialogueRegion(frame: Bitmap): DialogueCrop {
-        // Keep the lower-center dialogue area; exclude corner HUD/minimap regions before OCR.
-        val left = (frame.width * 0.12f).toInt().coerceIn(0, frame.width - 1)
-        val top = (frame.height * 0.62f).toInt().coerceIn(0, frame.height - 1)
-        val right = (frame.width * 0.88f).toInt().coerceIn(left + 1, frame.width)
-        val bottom = (frame.height * 0.96f).toInt().coerceIn(top + 1, frame.height)
+        // Dialogue-only avoids corner HUDs; all-on-screen explicitly scans the complete frame.
+        val left = if (captionScope == CaptionScope.ALL_ON_SCREEN) 0 else
+            (frame.width * 0.12f).toInt().coerceIn(0, frame.width - 1)
+        val top = if (captionScope == CaptionScope.ALL_ON_SCREEN) 0 else
+            (frame.height * 0.62f).toInt().coerceIn(0, frame.height - 1)
+        val right = if (captionScope == CaptionScope.ALL_ON_SCREEN) frame.width else
+            (frame.width * 0.88f).toInt().coerceIn(left + 1, frame.width)
+        val bottom = if (captionScope == CaptionScope.ALL_ON_SCREEN) frame.height else
+            (frame.height * 0.96f).toInt().coerceIn(top + 1, frame.height)
         return DialogueCrop(Bitmap.createBitmap(frame, left, top, right - left, bottom - top), left, top)
     }
 

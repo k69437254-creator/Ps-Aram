@@ -67,3 +67,9 @@ node receivers/platform-tests/platform-app.test.js
 ```
 
 تتحقق الاختبارات من تصنيف VIDAA وعدم الخلط بينه وبين أجهزة Hisense ذات نظام غير مؤكد، ومن بقاء اختبارات مستقبل المتصفح الحالية ناجحة. لا تختبر فك HLS أو الصوت أو التثبيت أو الريموت على التلفاز الحقيقي.
+
+## Live Arabic caption scope
+
+The gameplay quick menu offers two on-device OCR scopes: **dialogue only** (default; lower-center dialogue band) and **all visible text** (full streamed frame, including HUD and prompts). The selection is saved on the phone and applied to the phone overlay and every paired receiver. Captions are positioned from OCR bounds and replace the source glyph area; they are not rendered as a separate transcript strip. VIDAA uses the same browser receiver at `/tv` and the shared spatial-caption renderer.
+
+Automated source and layout tests do not certify a specific Hisense model or firmware. Validate the selected scope, Arabic shaping, subtitle timing, and HLS playback on the physical TV before marking VIDAA as fully supported.
