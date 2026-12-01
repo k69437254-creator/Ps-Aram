@@ -41,7 +41,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ClosedReceiveChannelException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
@@ -67,6 +71,11 @@ private data class ActivePhoneSession(
     val sessionId: String,
     val slot: ConnectionSlotLimiter.Slot,
     val localWebReceiver: Boolean
+)
+
+private data class PendingBoundBroadcast(
+    val payload: String,
+    val targets: List<Pair<DefaultWebSocketServerSession, ActivePhoneSession>>
 )
 
 private suspend fun ApplicationCall.respondWebReceiverAsset(
@@ -158,8 +167,11 @@ class PhoneReceiverServer(
     private val subtitleHistory = mutableListOf<Pair<Long, String>>()
     private var subtitleSequence = 0L
     private var lastPublishedCaptionText = ""
+    private var lastCaptionBroadcastTimestampNs = 0L
     private var engine: ApplicationEngine? = null
     @Volatile private var serverScope: CoroutineScope? = null
+    @Volatile private var broadcastChannel: Channel<PendingBoundBroadcast>? = null
+    private var broadcastWorker: Job? = null
 
     private suspend fun receiveLimitedJson(call: ApplicationCall, limitBytes: Int): LimitedJsonBody {
         val contentLength = call.request.headers[HttpHeaders.ContentLength]?.toLongOrNull()
@@ -189,8 +201,33 @@ class PhoneReceiverServer(
     @Synchronized fun start() {
         if (engine != null) return
         stopping.set(false)
+        lastCaptionBroadcastTimestampNs = 0L
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val channel = Channel<PendingBoundBroadcast>(Channel.UNLIMITED)
+        broadcastChannel = channel
         serverScope = scope
+        broadcastWorker = scope.launch {
+            for (pending in channel) {
+                coroutineScope {
+                    pending.targets.map { (session, activeSession) ->
+                        async {
+                            try {
+                                withTimeoutOrNull(2_000L) {
+                                    val boundPayload = JSONObject(pending.payload)
+                                        .put("sessionId", activeSession.sessionId)
+                                        .toString()
+                                    session.send(Frame.Text(boundPayload))
+                                }
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                // A failed receiver must not block other sessions.
+                            }
+                        }
+                    }.awaitAll()
+                }
+            }
+        }
         try {
             engine = embeddedServer(CIO, host = "0.0.0.0", port = PsLinkProtocol.PORT) {
                 install(WebSockets) {
@@ -578,6 +615,9 @@ class PhoneReceiverServer(
         } catch (error: Exception) {
             stopping.set(true)
             engine = null
+            channel.close()
+            broadcastChannel = null
+            broadcastWorker = null
             scope.cancel()
             serverScope = null
             throw error
@@ -615,22 +655,14 @@ class PhoneReceiverServer(
         }
     }
 
-    private fun broadcastBoundJson(baseJson: JSONObject): Boolean {
-        val scope = serverScope ?: return false
-        val targets = sessions.entries.toList()
-        if (targets.isNotEmpty()) {
-            scope.launch {
-                targets.forEach { (session, activeSession) ->
-                    runCatching {
-                        val boundPayload = JSONObject(baseJson.toString())
-                            .put("sessionId", activeSession.sessionId)
-                            .toString()
-                        session.send(Frame.Text(boundPayload))
-                    }
-                }
-            }
-        }
-        return true
+    @Synchronized private fun broadcastBoundJson(baseJson: JSONObject): Boolean {
+        if (serverScope == null || stopping.get()) return false
+        val channel = broadcastChannel ?: return false
+        val targets = sessions.entries.map { entry -> entry.key to entry.value }
+        if (targets.isEmpty()) return true
+        return channel.trySend(
+            PendingBoundBroadcast(baseJson.toString(), targets)
+        ).isSuccess
     }
 
     /**
@@ -649,8 +681,13 @@ class PhoneReceiverServer(
      * Broadcast live OCR spatial captions to all authenticated phone-side WebSocket receivers
      * and record changed dialogue states in Roku's polling history.
      */
-    private fun publishCaptions(lines: List<LiveGameTranslator.CaptionLine>, timestampNs: Long): Boolean {
+    @Synchronized private fun publishCaptions(
+        lines: List<LiveGameTranslator.CaptionLine>,
+        timestampNs: Long
+    ): Boolean {
         if (serverScope == null || timestampNs <= 0L) return false
+        if (timestampNs <= lastCaptionBroadcastTimestampNs) return false
+        lastCaptionBroadcastTimestampNs = timestampNs
         val boundedLines = lines.take(8)
         val array = org.json.JSONArray()
         boundedLines.forEach { line ->
@@ -802,7 +839,11 @@ class PhoneReceiverServer(
         engine = null
         val stoppingScope = serverScope
         serverScope = null
+        broadcastChannel?.close()
+        broadcastChannel = null
+        broadcastWorker = null
         stoppingScope?.cancel()
+        lastCaptionBroadcastTimestampNs = 0L
         streamAvailable.set(false)
         synchronized(subtitleHistoryLock) {
             subtitleHistory.clear()
