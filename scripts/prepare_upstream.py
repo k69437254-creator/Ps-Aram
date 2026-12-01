@@ -10,6 +10,67 @@ APP = UPSTREAM / "android" / "app"
 if not (UPSTREAM / "CMakeLists.txt").is_file():
     raise SystemExit("Chiaki-NG source is missing. Run scripts/bootstrap.sh first.")
 
+# PSLINK_OPENSSL_MIRROR_FALLBACK_V1
+import os as _pslink_openssl_os
+
+_pslink_openssl_cmake = UPSTREAM / "cmake" / "OpenSSLExternalProject.cmake"
+if not _pslink_openssl_cmake.is_file():
+    raise SystemExit(f"Chiaki OpenSSL CMake file is missing: {_pslink_openssl_cmake}")
+
+_pslink_openssl_text = _pslink_openssl_cmake.read_text(encoding="utf-8")
+_pslink_openssl_old = "\t\tURL https://www.openssl.org/source/openssl-1.1.1w.tar.gz"
+_pslink_openssl_hash = "\t\tURL_HASH SHA256=cf3098950cb4d853ad95c0841f1f9c6d3dc102dccfcacd521d93925208b76ac8"
+_pslink_openssl_mirrors = (
+    "https://mirrors.ibiblio.org/openssl/source/openssl-1.1.1w.tar.gz",
+    "https://mirror.math.princeton.edu/pub/openssl/source/openssl-1.1.1w.tar.gz",
+    "https://artfiles.org/openssl.org/source/openssl-1.1.1w.tar.gz",
+)
+_pslink_openssl_block = "\t\tURL\n" + "\n".join(
+    "\t\t\t" + url for url in _pslink_openssl_mirrors
+)
+
+if _pslink_openssl_text.count("ExternalProject_Add(OpenSSL-ExternalProject") != 1:
+    raise SystemExit("Chiaki OpenSSL ExternalProject anchor mismatch.")
+if _pslink_openssl_text.count(_pslink_openssl_hash) != 1:
+    raise SystemExit("Chiaki OpenSSL SHA-256 anchor mismatch.")
+
+if _pslink_openssl_text.count(_pslink_openssl_old) == 1 and not any(
+    url in _pslink_openssl_text for url in _pslink_openssl_mirrors
+):
+    _pslink_openssl_text = _pslink_openssl_text.replace(
+        _pslink_openssl_old, _pslink_openssl_block, 1
+    )
+elif (
+    _pslink_openssl_text.count(_pslink_openssl_old) == 0
+    and all(_pslink_openssl_text.count(url) == 1 for url in _pslink_openssl_mirrors)
+    and _pslink_openssl_text.count(_pslink_openssl_block) == 1
+):
+    pass
+else:
+    raise SystemExit("Chiaki OpenSSL URL state is unexpected; refusing modification.")
+
+if _pslink_openssl_text.count(_pslink_openssl_hash) != 1:
+    raise SystemExit("OpenSSL SHA-256 was not preserved.")
+if _pslink_openssl_text.count(_pslink_openssl_block) != 1:
+    raise SystemExit("OpenSSL mirror fallback block verification failed.")
+
+_pslink_openssl_tmp = _pslink_openssl_cmake.with_name(
+    _pslink_openssl_cmake.name + ".pslink-tmp"
+)
+if _pslink_openssl_tmp.exists():
+    raise SystemExit("OpenSSL temporary file already exists.")
+try:
+    _pslink_openssl_tmp.write_text(_pslink_openssl_text, encoding="utf-8")
+    _pslink_openssl_tmp.chmod(
+        _pslink_openssl_cmake.stat().st_mode & 0o777
+    )
+    _pslink_openssl_os.replace(_pslink_openssl_tmp, _pslink_openssl_cmake)
+finally:
+    if _pslink_openssl_tmp.exists():
+        _pslink_openssl_tmp.unlink()
+
+print("SUCCESS: Chiaki OpenSSL uses three mirrors with the original SHA-256.")
+
 # Keep upstream discovery, registration, controller and native streaming implementations intact.
 layout_source = ROOT / "mobile/src/main/res/layout/pslink_main_layout.xml"
 layout_target = APP / "src/main/res/layout/activity_main.xml"
