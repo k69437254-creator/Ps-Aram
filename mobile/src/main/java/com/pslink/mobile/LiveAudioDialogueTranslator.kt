@@ -1,0 +1,443 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package com.pslink.mobile
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.nl.translate.DownloadConditions
+import com.google.mlkit.nl.translate.Translation
+import com.google.mlkit.nl.translate.Translator
+import com.google.mlkit.nl.translate.TranslatorOptions
+import com.pslink.mobile.capture.PhoneReceiverServer
+import org.json.JSONObject
+import org.vosk.Model
+import org.vosk.Recognizer
+import java.io.BufferedInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+import java.util.zip.ZipInputStream
+import kotlin.math.floor
+import kotlin.math.roundToInt
+
+/**
+ * Transcribes decoded Chiaki game PCM (never the microphone) and translates final
+ * English utterances to Arabic. The native callback only copies/enqueues bounded data.
+ */
+class LiveAudioDialogueTranslator(
+    context: Context,
+    private val tvClient: TvSubtitleClient?,
+    private val onCaption: (List<LiveGameTranslator.CaptionLine>) -> Unit,
+    private val onStatus: (String) -> Unit
+) : AutoCloseable {
+    private val appContext = context.applicationContext
+    private data class PcmChunk(
+        val bytes: ByteArray,
+        val sampleRate: Int,
+        val channels: Int,
+        val generation: Long
+    )
+
+    private val queue = ArrayBlockingQueue<PcmChunk>(40)
+    private val executor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "PSLink-Audio-Dialogue").apply { isDaemon = true }
+    }
+    private val running = AtomicBoolean(false)
+    private val accepting = AtomicBoolean(false)
+    private val closed = AtomicBoolean(false)
+    private val workerIds = AtomicLong(0L)
+    private val activeWorkerId = AtomicLong(0L)
+    private val streamGeneration = AtomicLong(0L)
+    private val captionGeneration = AtomicLong(0L)
+    private val mainHandler = Handler(Looper.getMainLooper())
+    @Volatile private var lastFinalText = ""
+    @Volatile private var lastFinalAtMs = 0L
+
+    val isRunning: Boolean get() = running.get()
+
+    fun start() {
+        if (closed.get() || !running.compareAndSet(false, true)) return
+        queue.clear()
+        accepting.set(true)
+        val workerId = workerIds.incrementAndGet()
+        activeWorkerId.set(workerId)
+        executor.execute { runRecognition(workerId) }
+    }
+
+    /** Called directly from Chiaki's decoded-audio callback; this method never blocks. */
+    fun offerPcm(data: ByteArray, sampleRate: Int, channels: Int, ptsNs: Long) {
+        if (!running.get() || !accepting.get() || data.isEmpty()) return
+        if (ptsNs <= 0L || sampleRate !in 8_000..96_000 || channels !in 1..2) return
+        if (data.size > MAX_PCM_CHUNK_BYTES || data.size % (channels * 2) != 0) return
+        val chunk = PcmChunk(data.copyOf(), sampleRate, channels, streamGeneration.get())
+        if (!queue.offer(chunk)) {
+            queue.poll()
+            queue.offer(chunk)
+        }
+    }
+
+    fun pause() {
+        if (!running.get()) return
+        accepting.set(false)
+        streamGeneration.incrementAndGet()
+        queue.clear()
+        clearCaptions()
+    }
+
+    fun resume() {
+        if (running.get() && !closed.get()) accepting.set(true)
+    }
+
+    fun stop() {
+        accepting.set(false)
+        queue.clear()
+        streamGeneration.incrementAndGet()
+        val workerId = activeWorkerId.get()
+        running.set(false)
+        clearCaptions()
+        if (workerId == 0L) return
+    }
+
+    override fun close() {
+        if (!closed.compareAndSet(false, true)) return
+        stop()
+        executor.shutdownNow()
+    }
+
+    private fun runRecognition(workerId: Long) {
+        var model: Model? = null
+        var recognizer: Recognizer? = null
+        var translator: Translator? = null
+        var failure: Exception? = null
+        val resampler = StreamingMonoResampler()
+        var currentGeneration = -1L
+        try {
+            emitStatus("جارٍ تجهيز نموذج التعرف الصوتي الإنجليزي…")
+            val modelDirectory = ensureModelDirectory()
+            if (!isWorkerActive(workerId)) return
+
+            model = Model(modelDirectory.absolutePath)
+            recognizer = Recognizer(model, TARGET_SAMPLE_RATE.toFloat())
+            translator = Translation.getClient(
+                TranslatorOptions.Builder()
+                    .setSourceLanguage(com.google.mlkit.nl.translate.TranslateLanguage.ENGLISH)
+                    .setTargetLanguage(com.google.mlkit.nl.translate.TranslateLanguage.ARABIC)
+                    .build()
+            )
+            emitStatus("جارٍ تجهيز الترجمة الإنجليزية إلى العربية…")
+            Tasks.await(
+                translator.downloadModelIfNeeded(
+                    DownloadConditions.Builder().requireWifi().build()
+                )
+            )
+            if (!isWorkerActive(workerId)) return
+            emitStatus("الترجمة الصوتية جاهزة؛ يجري التقاط صوت اللعبة من Chiaki")
+
+            while (isWorkerActive(workerId)) {
+                val chunk = queue.poll(250, TimeUnit.MILLISECONDS) ?: continue
+                if (!accepting.get()) continue
+                if (chunk.generation != currentGeneration) {
+                    if (currentGeneration >= 0L) recognizer.reset()
+                    resampler.reset()
+                    currentGeneration = chunk.generation
+                }
+                val mono16k = resampler.convert(chunk.bytes, chunk.sampleRate, chunk.channels)
+                if (mono16k.isNotEmpty() && recognizer.acceptWaveForm(mono16k, mono16k.size)) {
+                    val source = parseRecognizedText(recognizer.result)
+                    translateAndPublish(source, translator)
+                }
+            }
+
+            // Flush the last completed utterance when the user turns translation off.
+            if (activeWorkerId.get() == workerId) {
+                val tail = runCatching { parseRecognizedText(recognizer.finalResult) }.getOrDefault("")
+                if (tail.isNotBlank()) translateAndPublish(tail, translator)
+            }
+        } catch (interrupted: InterruptedException) {
+            Thread.currentThread().interrupt()
+        } catch (error: LinkageError) {
+            failure = IllegalStateException(
+                "مكتبة Vosk الأصلية غير متاحة لمعمارية هذا الجهاز أو تعذر تحميلها",
+                error
+            )
+        } catch (error: Exception) {
+            failure = error
+        } finally {
+            runCatching { recognizer?.close() }
+            runCatching { translator?.close() }
+            runCatching { model?.close() }
+            if (activeWorkerId.get() == workerId) {
+                accepting.set(false)
+                running.set(false)
+                if (failure != null && !closed.get()) {
+                    emitStatus("تعذر تشغيل الترجمة الصوتية: ${failure.message ?: "خطأ في نموذج الصوت"}")
+                } else if (!closed.get()) {
+                    emitStatus("الترجمة الصوتية متوقفة")
+                }
+            }
+        }
+    }
+
+    private fun isWorkerActive(workerId: Long): Boolean =
+        running.get() && activeWorkerId.get() == workerId && !closed.get()
+
+    private fun parseRecognizedText(json: String): String =
+        runCatching { JSONObject(json).optString("text").trim() }.getOrDefault("")
+            .take(MAX_UTTERANCE_CHARS)
+
+    private fun translateAndPublish(source: String, translator: Translator) {
+        val text = source.trim().take(MAX_UTTERANCE_CHARS)
+        if (text.length < 2) return
+        val now = System.currentTimeMillis()
+        if (text.equals(lastFinalText, ignoreCase = true) && now - lastFinalAtMs < DUPLICATE_WINDOW_MS) return
+        lastFinalText = text
+        lastFinalAtMs = now
+
+        val translated = runCatching { Tasks.await(translator.translate(text)).trim() }
+            .getOrElse { error ->
+                emitStatus("تعذرت ترجمة الحوار: ${error.message ?: "خطأ في خدمة الترجمة"}")
+                return
+            }
+        if (translated.isBlank()) return
+
+        val lines = listOf(
+            LiveGameTranslator.CaptionLine(
+                source = text,
+                translated = translated.take(MAX_TRANSLATED_CHARS),
+                left = 0.08f,
+                top = 0.82f,
+                right = 0.92f,
+                bottom = 0.97f
+            )
+        )
+        val timestampNs = System.nanoTime()
+        val generation = captionGeneration.incrementAndGet()
+        tvClient?.sendCaptions(lines, timestampNs)
+        PhoneReceiverServer.publishCaptionsToReceivers(lines, timestampNs)
+        mainHandler.post { if (!closed.get() && captionGeneration.get() == generation) onCaption(lines) }
+        mainHandler.postDelayed({
+            if (!closed.get() && captionGeneration.get() == generation) publishClear(generation)
+        }, CAPTION_VISIBLE_MS)
+    }
+
+    private fun clearCaptions() {
+        val generation = captionGeneration.incrementAndGet()
+        publishClear(generation)
+    }
+
+    private fun publishClear(generation: Long) {
+        val timestampNs = System.nanoTime()
+        tvClient?.sendCaptions(emptyList(), timestampNs)
+        PhoneReceiverServer.publishCaptionsToReceivers(emptyList(), timestampNs)
+        mainHandler.post { if (!closed.get() && captionGeneration.get() == generation) onCaption(emptyList()) }
+    }
+
+    private fun emitStatus(message: String) {
+        if (closed.get()) return
+        mainHandler.post { if (!closed.get()) onStatus(message) }
+    }
+
+    private fun ensureModelDirectory(): File {
+        val parent = File(appContext.noBackupFilesDir, "pslink-models")
+        val target = File(parent, MODEL_DIRECTORY)
+        if (hasRequiredModelFiles(target)) return target
+        if (!parent.exists() && !parent.mkdirs()) throw IllegalStateException("تعذر إنشاء مجلد النموذج")
+
+        val archive = File(appContext.cacheDir, "$MODEL_DIRECTORY.zip.part")
+        val extracted = File(appContext.cacheDir, "$MODEL_DIRECTORY.extract-${System.currentTimeMillis()}")
+        archive.delete()
+        extracted.deleteRecursively()
+        emitStatus("تنزيل نموذج الصوت الإنجليزي (نحو 40 ميغابايت) لأول مرة…")
+        downloadAndVerifyModel(archive)
+        extractModelSafely(archive, extracted)
+        val unpacked = File(extracted, MODEL_DIRECTORY)
+        if (!hasRequiredModelFiles(unpacked)) {
+            archive.delete()
+            extracted.deleteRecursively()
+            throw IllegalStateException("ملفات نموذج Vosk غير مكتملة")
+        }
+
+        target.deleteRecursively()
+        if (!unpacked.renameTo(target)) {
+            copyDirectory(unpacked, target)
+        }
+        archive.delete()
+        extracted.deleteRecursively()
+        if (!hasRequiredModelFiles(target)) throw IllegalStateException("تعذر تثبيت نموذج Vosk")
+        return target
+    }
+
+    private fun downloadAndVerifyModel(destination: File) {
+        val connection = (URL(MODEL_URL).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 20_000
+            readTimeout = 30_000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "PS-Link-Android")
+        }
+        try {
+            connection.connect()
+            if (connection.responseCode !in 200..299) {
+                throw IllegalStateException("فشل تنزيل نموذج Vosk: HTTP ${connection.responseCode}")
+            }
+            val digest = MessageDigest.getInstance("SHA-256")
+            var total = 0L
+            BufferedInputStream(connection.inputStream).use { input ->
+                FileOutputStream(destination).use { output ->
+                    val buffer = ByteArray(32 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > MODEL_ARCHIVE_BYTES) throw IllegalStateException("حجم نموذج Vosk أكبر من المتوقع")
+                        digest.update(buffer, 0, count)
+                        output.write(buffer, 0, count)
+                    }
+                    output.fd.sync()
+                }
+            }
+            val hash = digest.digest().joinToString("") { "%02x".format(it) }
+            if (total != MODEL_ARCHIVE_BYTES || hash != MODEL_SHA256) {
+                destination.delete()
+                throw IllegalStateException("فشل التحقق من سلامة نموذج Vosk (الحجم أو SHA-256)")
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun extractModelSafely(archive: File, destination: File) {
+        if (!destination.exists() && !destination.mkdirs()) throw IllegalStateException("تعذر تجهيز فك ضغط النموذج")
+        val root = destination.canonicalFile
+        var extractedBytes = 0L
+        var entryCount = 0
+        ZipInputStream(archive.inputStream().buffered()).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                entryCount++
+                if (entryCount > MAX_ZIP_ENTRIES) throw IllegalStateException("عدد ملفات نموذج Vosk غير آمن")
+                val output = File(destination, entry.name)
+                val canonical = output.canonicalFile
+                if (!canonical.path.startsWith(root.path + File.separator) && canonical != root) {
+                    throw IllegalStateException("مسار غير آمن داخل نموذج Vosk")
+                }
+                if (entry.isDirectory) {
+                    if (!output.exists() && !output.mkdirs()) throw IllegalStateException("تعذر إنشاء مجلد من النموذج")
+                } else {
+                    output.parentFile?.let { if (!it.exists() && !it.mkdirs()) throw IllegalStateException("تعذر إنشاء مسار النموذج") }
+                    FileOutputStream(output).use { stream ->
+                        val buffer = ByteArray(32 * 1024)
+                        while (true) {
+                            val count = zip.read(buffer)
+                            if (count < 0) break
+                            extractedBytes += count
+                            if (extractedBytes > MAX_UNCOMPRESSED_BYTES) throw IllegalStateException("حجم فك ضغط نموذج Vosk تجاوز الحد الآمن")
+                            stream.write(buffer, 0, count)
+                        }
+                    }
+                }
+                zip.closeEntry()
+            }
+        }
+    }
+
+    private fun copyDirectory(source: File, destination: File) {
+        if (!destination.exists() && !destination.mkdirs()) throw IllegalStateException("تعذر إنشاء مجلد النموذج")
+        source.listFiles()?.forEach { child ->
+            val target = File(destination, child.name)
+            if (child.isDirectory) copyDirectory(child, target) else child.copyTo(target, overwrite = true)
+        }
+    }
+
+    private fun hasRequiredModelFiles(directory: File): Boolean =
+        File(directory, "am/final.mdl").isFile && File(directory, "conf/model.conf").isFile
+
+    private class StreamingMonoResampler {
+        private var inputRate = 0
+        private var inputFrames = 0L
+        private var nextOutputPosition = 0.0
+        private var previousSample = 0.0
+        private var hasPrevious = false
+
+        fun reset() {
+            inputRate = 0
+            inputFrames = 0L
+            nextOutputPosition = 0.0
+            previousSample = 0.0
+            hasPrevious = false
+        }
+
+        fun convert(pcm: ByteArray, sampleRate: Int, channels: Int): ByteArray {
+            if (sampleRate !in 8_000..96_000 || channels !in 1..2 || pcm.size % (channels * 2) != 0) return ByteArray(0)
+            if (inputRate != sampleRate) {
+                reset()
+                inputRate = sampleRate
+            }
+            val frames = pcm.size / (channels * 2)
+            if (frames == 0) return ByteArray(0)
+            val mono = DoubleArray(frames)
+            var offset = 0
+            for (frame in 0 until frames) {
+                var sum = 0
+                for (channel in 0 until channels) {
+                    val low = pcm[offset++].toInt() and 0xff
+                    val high = pcm[offset++].toInt()
+                    sum += ((high shl 8) or low).toShort().toInt()
+                }
+                mono[frame] = sum.toDouble() / channels
+            }
+
+            val start = inputFrames.toDouble()
+            val end = start + frames
+            val step = sampleRate.toDouble() / TARGET_SAMPLE_RATE.toDouble()
+            val output = ByteArrayOutputStream((frames * TARGET_SAMPLE_RATE / sampleRate + 4) * 2)
+            var position = nextOutputPosition
+            while (position < end) {
+                val relative = position - start
+                val sample = if (relative < 0.0) {
+                    if (!hasPrevious || mono.isEmpty()) break
+                    val fraction = (relative + 1.0).coerceIn(0.0, 1.0)
+                    previousSample + (mono[0] - previousSample) * fraction
+                } else {
+                    val left = floor(relative).toInt()
+                    if (left < 0 || left + 1 >= mono.size) break
+                    val fraction = relative - left
+                    mono[left] + (mono[left + 1] - mono[left]) * fraction
+                }
+                val value = sample.roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                output.write(value and 0xff)
+                output.write((value shr 8) and 0xff)
+                position += step
+            }
+            nextOutputPosition = position
+            inputFrames += frames
+            previousSample = mono.last()
+            hasPrevious = true
+            return output.toByteArray()
+        }
+    }
+
+    companion object {
+        private const val TARGET_SAMPLE_RATE = 16_000
+        private const val MAX_PCM_CHUNK_BYTES = 256 * 1024
+        private const val MAX_UTTERANCE_CHARS = 500
+        private const val MAX_TRANSLATED_CHARS = 700
+        private const val DUPLICATE_WINDOW_MS = 3_000L
+        private const val CAPTION_VISIBLE_MS = 4_500L
+        private const val MAX_ZIP_ENTRIES = 50_000
+        private const val MAX_UNCOMPRESSED_BYTES = 120L * 1024L * 1024L
+        private const val MODEL_DIRECTORY = "vosk-model-small-en-us-0.15"
+        private const val MODEL_URL = "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip"
+        private const val MODEL_ARCHIVE_BYTES = 41_205_931L
+        private const val MODEL_SHA256 = "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498"
+    }
+}

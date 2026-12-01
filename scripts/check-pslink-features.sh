@@ -83,6 +83,11 @@ need tv/app/src/main/java/com/pslink/tv/TvMediaPlayer.kt 'VIDEO_QUEUE_CAPACITY =
 need tv/app/src/main/java/com/pslink/tv/TvMediaPlayer.kt 'AudioTrack.Builder'
 need mobile/src/main/res/layout/pslink_main_layout.xml 'app:layout_behavior="com.metallic.chiaki.main.FloatingActionButtonBackgroundBehavior"'
 need mobile/src/main/res/layout/pslink_main_layout.xml 'app:layout_behavior="com.metallic.chiaki.main.FloatingActionButtonSpeedDialBehavior"'
+need mobile/build.gradle.kts 'com.alphacephei:vosk-android:0.3.75@aar'
+need mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt 'fun offerPcm'
+need mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt 'acceptWaveForm'
+need mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt 'publishCaptionsToReceivers'
+need scripts/prepare_pslink_audio_dialogue.py 'PSLINK_AUDIO_DIALOGUE_AUTORUN_V1'
 echo "PS Link feature static checks passed. Gradle compilation and live PS5/TV hardware tests are still required."
 
 # PSLINK_COMPLETE_RUNTIME_FIX_V1 — regressions that previously escaped the static checks.

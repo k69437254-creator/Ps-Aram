@@ -57,3 +57,11 @@ The Android app depends on `com.rmtheis:tess-two:9.1.0`.
 Its published Maven Central metadata declares Apache License 2.0, and
 the upstream project README includes the Apache-2.0 license notice.
 The dependency is separate from the Arabic traineddata model.
+
+## Live English audio transcription — Vosk and JNA
+
+PS Link's optional live game-audio dialogue translator uses `com.alphacephei:vosk-android:0.3.75` (Apache-2.0) and `net.java.dev.jna:jna:5.18.1` (dual-licensed Apache-2.0 / LGPL-2.1-or-later; this project uses the Apache-2.0 license option). The English acoustic model is `vosk-model-small-en-us-0.15`, distributed by Alpha Cephei under Apache-2.0. It is downloaded on first use, verified by SHA-256, and stored in the app's private files directory.
+
+The ASR input is the decoded PCM callback produced by the pinned Chiaki stream decoder. This feature does not capture or request microphone audio. The Android phone performs the subsequent English-to-Arabic translation with the already-used Google ML Kit on-device Translation SDK; TV and browser receivers only display translated captions.
+
+Model source: https://alphacephei.com/vosk/models

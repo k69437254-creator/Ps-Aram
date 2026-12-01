@@ -293,6 +293,8 @@ dependencies {
     implementation(libs.ktor.server.websockets)
     // PSLINK_ARABIC_OCR_V1 — Tesseract tess-two for Arabic OCR
     implementation("com.rmtheis:tess-two:9.1.0")
+    implementation("net.java.dev.jna:jna:5.18.1@aar")
+    implementation("com.alphacephei:vosk-android:0.3.75@aar")
 
     testImplementation("junit:junit:4.13.2")
 }

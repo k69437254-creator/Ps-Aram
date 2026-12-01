@@ -451,3 +451,12 @@ _pslink_live_captions_script = _pslink_live_captions_pathlib.Path(__file__).reso
 if not _pslink_live_captions_script.is_file():
     raise SystemExit(f"Missing PS Link live captions overlay: {_pslink_live_captions_script}")
 _pslink_live_captions_subprocess.run([_pslink_live_captions_sys.executable, str(_pslink_live_captions_script), "--from-bootstrap"], check=True)
+
+# PSLINK_AUDIO_DIALOGUE_AUTORUN_V1
+# Keep the optional audio-dialogue feature installed whenever pinned Chiaki is regenerated.
+import pathlib as _pslink_audio_pathlib
+import runpy as _pslink_audio_runpy
+_pslink_audio_script = _pslink_audio_pathlib.Path(__file__).resolve().parent / "prepare_pslink_audio_dialogue.py"
+if not _pslink_audio_script.is_file():
+    raise SystemExit(f"Missing PS Link audio dialogue overlay: {_pslink_audio_script}")
+_pslink_audio_runpy.run_path(str(_pslink_audio_script), run_name="__main__")

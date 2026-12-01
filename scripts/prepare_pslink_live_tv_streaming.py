@@ -2403,13 +2403,20 @@ def patch_stream_activity_wiring() -> None:
         )
         src = replace_once(src, audio_anchor, audio_addition, "forward Chiaki decoded PCM to HLS bridge")
     # Ensure callbacks do not retain the Activity after its destruction.
+    # Target the stable TV client close line; recorder stop() may precede it.
     if "viewModel.session.encodedVideoSampleCallback = null" not in src:
-        src = replace_once(
-            src,
-            "\t\tpsLinkTranslator?.close()\n\t\tpsLinkTvClient?.close()",
-            "\t\tpsLinkTranslator?.close()\n\t\tpsLinkTranslator?.stop()\n\t\tviewModel.session.encodedVideoSampleCallback = null\n\t\tviewModel.session.decodedAudioSampleCallback = null\n\t\tpsLinkTvClient?.close()",
-            "release TV media callback references",
-        )
+        close_line = re.compile(r'(?m)^(?P<i>[ \t]*)' + re.escape('psLinkTvClient?.close()') + r'$')
+        close_matches = list(close_line.finditer(src))
+        if len(close_matches) != 1:
+            raise SystemExit(f"Cannot release TV media callback references: expected one TV close line, found {len(close_matches)}")
+        match = close_matches[0]
+        indent = match.group("i")
+        additions = ""
+        if "psLinkTranslator?.stop()" not in src:
+            additions += indent + "psLinkTranslator?.stop()\n"
+        additions += indent + "viewModel.session.encodedVideoSampleCallback = null\n"
+        additions += indent + "viewModel.session.decodedAudioSampleCallback = null\n"
+        src = src[:match.start()] + additions + src[match.start():]
     duplicated_close = (
         "\t\tpsLinkTranslator?.close()\n"
         "\t\tviewModel.session.encodedVideoSampleCallback = null\n"
