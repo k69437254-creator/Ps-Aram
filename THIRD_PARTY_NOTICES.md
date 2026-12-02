@@ -58,10 +58,14 @@ Its published Maven Central metadata declares Apache License 2.0, and
 the upstream project README includes the Apache-2.0 license notice.
 The dependency is separate from the Arabic traineddata model.
 
-## Live English audio transcription — Vosk and JNA
+## Live English audio transcription — Moonshine Voice
 
-PS Link's optional live game-audio dialogue translator uses `com.alphacephei:vosk-android:0.3.75` (Apache-2.0) and `net.java.dev.jna:jna:5.18.1` (dual-licensed Apache-2.0 / LGPL-2.1-or-later; this project uses the Apache-2.0 license option). The English acoustic model is `vosk-model-small-en-us-0.15`, distributed by Alpha Cephei under Apache-2.0. It is downloaded on first use, verified by SHA-256, and stored in the app's private files directory.
+PS Link's live game-audio dialogue translator uses ai.moonshine:moonshine-voice:0.1.6
+and the English Medium Streaming speech-to-text model. Audio is decoded game PCM
+provided by Chiaki; PS Link does not capture microphone audio for this feature.
+Recognition runs locally on the Android phone, followed by the existing Google ML Kit
+English-to-Arabic translation. Phone, TV and browser receivers display the translated
+captions and do not run the speech recognizer.
 
-The ASR input is the decoded PCM callback produced by the pinned Chiaki stream decoder. This feature does not capture or request microphone audio. The Android phone performs the subsequent English-to-Arabic translation with the already-used Google ML Kit on-device Translation SDK; TV and browser receivers only display translated captions.
-
-Model source: https://alphacephei.com/vosk/models
+Moonshine Voice code and its English streaming speech-to-text models are released
+under the MIT License. See https://github.com/moonshine-ai/moonshine/blob/main/LICENSE.

@@ -146,5 +146,77 @@ class AudioDialogueContracts(unittest.TestCase):
         self.assertIn("psLinkAudioTranslateButton", overlay)
 
 
+    def test_audio_installer_does_not_restore_legacy_asr_dependencies(self):
+        installer_path = ROOT / "scripts/prepare_pslink_audio_dialogue.py"
+        spec = importlib.util.spec_from_file_location("pslink_audio_installer", installer_path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "mobile").mkdir()
+            (root / "scripts").mkdir()
+            (root / "mobile/build.gradle.kts").write_text(
+                'dependencies {\n'
+                '    implementation("com.rmtheis:tess-two:9.1.0")\n'
+                '    implementation("net.java.dev.jna:jna:5.18.1@aar")\n'
+                '    implementation("com.alphacephei:vosk-android:0.3.75@aar")\n'
+                '}\n', encoding="utf-8",
+            )
+            (root / "mobile/proguard-rules.pro").write_text(
+                '# PSLINK_MOONSHINE_JNI_KEEP_RULES_V1\n'
+                '-keep class ai.moonshine.voice.** { *; }\n'
+                '# PSLINK_VOSK_JNA_KEEP_RULES_V1\n'
+                '-keep class org.vosk.** { *; }\n'
+                '-keep class com.sun.jna.** { *; }\n'
+                '-dontwarn com.sun.jna.**\n', encoding="utf-8",
+            )
+            notices = root / "THIRD_PARTY_NOTICES.md"
+            notices.write_text(
+                '# Notices\n\n'
+                '## Live English audio transcription — Vosk and JNA\n\n'
+                'Old Vosk and JNA notice.\n', encoding="utf-8",
+            )
+            (root / "scripts/prepare_pslink_upstream.py").write_text(
+                '# upstream preparation\n', encoding="utf-8"
+            )
+            (root / "scripts/check-source.sh").write_text(
+                'scripts/prepare_pslink_audio_dialogue.py\n'
+                'python3 tests/test_pslink_audio_dialogue_contract.py\n', encoding="utf-8",
+            )
+            (root / "scripts/check-pslink-features.sh").write_text(
+                'echo "PS Link feature static checks passed. Gradle compilation and live PS5/TV hardware tests are still required."\n',
+                encoding="utf-8",
+            )
+
+            previous_root = module.ROOT
+            try:
+                module.ROOT = root
+                module.patch_project_files()
+                module.patch_project_files()
+
+                gradle = (root / "mobile/build.gradle.kts").read_text(encoding="utf-8")
+                self.assertIn(module.MOONSHINE_DEP, gradle)
+                self.assertEqual(gradle.count(module.MOONSHINE_DEP), 1)
+                self.assertNotIn("vosk-android", gradle.lower())
+                self.assertNotIn("net.java.dev.jna", gradle.lower())
+
+                proguard = (root / "mobile/proguard-rules.pro").read_text(encoding="utf-8")
+                self.assertIn("PSLINK_MOONSHINE_JNI_KEEP_RULES_V1", proguard)
+                self.assertNotIn("org.vosk", proguard)
+                self.assertNotIn("com.sun.jna", proguard)
+
+                updated_notices = notices.read_text(encoding="utf-8")
+                self.assertIn("Moonshine Voice", updated_notices)
+                self.assertIn("MIT License", updated_notices)
+                self.assertNotIn("Vosk and JNA", updated_notices)
+
+                feature_gate = (root / "scripts/check-pslink-features.sh").read_text(encoding="utf-8")
+                self.assertNotIn("vosk-android", feature_gate)
+                self.assertIn("MoonshineMediumStreamingAsr", feature_gate)
+            finally:
+                module.ROOT = previous_root
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

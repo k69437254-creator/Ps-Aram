@@ -13,8 +13,7 @@ CHI = ROOT / "third_party/chiaki-ng"
 STREAM = CHI / "android/app/src/main/java/com/metallic/chiaki/stream/StreamActivity.kt"
 LAYOUT = CHI / "android/app/src/main/res/layout/activity_stream.xml"
 MARKER = "PSLINK_AUDIO_DIALOGUE_AUTORUN_V1"
-VOSK_DEP = 'implementation("com.alphacephei:vosk-android:0.3.75@aar")'
-JNA_DEP = 'implementation("net.java.dev.jna:jna:5.18.1@aar")'
+MOONSHINE_DEP = 'implementation("ai.moonshine:moonshine-voice:0.1.6")'
 HLS_CALL = "com.pslink.mobile.capture.ChiakiPcmHlsBridge.publish(data, sampleRate, channels, ptsNs)"
 AUDIO_OFFER = "psLinkAudioDialogueTranslator?.offerPcm(data, sampleRate, channels, ptsNs)"
 
@@ -260,70 +259,118 @@ def patch_layout() -> None:
 def patch_project_files() -> None:
     gradle = ROOT / "mobile/build.gradle.kts"
     source = read(gradle)
-    if VOSK_DEP not in source:
+    original = source
+
+    # Vosk/JNA belonged to the retired recognizer. Moonshine is the sole ASR;
+    # tess-two remains because it is used by the independent OCR path.
+    legacy_modules = (
+        "com.alphacephei:vosk-android:",
+        "net.java.dev.jna:jna:",
+    )
+    source = "".join(
+        line for line in source.splitlines(keepends=True)
+        if not any(module in line for module in legacy_modules)
+    )
+    if MOONSHINE_DEP not in source:
         anchor = '    implementation("com.rmtheis:tess-two:9.1.0")\n'
-        source = replace_once(source, anchor, anchor + "    " + JNA_DEP + "\n    " + VOSK_DEP + "\n", "Vosk and JNA Android AAR dependencies")
+        source = replace_once(
+            source, anchor, anchor + "    " + MOONSHINE_DEP + "\n",
+            "Moonshine Voice Android dependency",
+        )
+    if source != original:
         write(gradle, source)
 
+    # Keep Moonshine's JNI rule; discard only obsolete Vosk/JNA rules.
     proguard = ROOT / "mobile/proguard-rules.pro"
     source = read(proguard)
-    rules = "\n# Keep Vosk/JNA JNI entry points and native binding metadata.\n-keep class org.vosk.** { *; }\n-keep class com.sun.jna.** { *; }\n-dontwarn com.sun.jna.**\n"
-    if "# PSLINK_VOSK_JNA_KEEP_RULES_V1" not in source:
-        source = source.rstrip() + "\n\n# PSLINK_VOSK_JNA_KEEP_RULES_V1" + rules
-        write(proguard, source)
+    legacy_rules = (
+        "PSLINK_VOSK_JNA_KEEP_RULES_V1", "org.vosk.**", "com.sun.jna.**",
+    )
+    cleaned = "\n".join(
+        line for line in source.splitlines()
+        if not any(token in line for token in legacy_rules)
+    ).rstrip() + "\n"
+    if cleaned != source:
+        write(proguard, cleaned)
 
+    # Update third-party notices to match the shipped recognizer.
     notices = ROOT / "THIRD_PARTY_NOTICES.md"
-    notice = '''## Live English audio transcription — Vosk and JNA
+    notice = """## Live English audio transcription — Moonshine Voice
 
-PS Link's optional live game-audio dialogue translator uses `com.alphacephei:vosk-android:0.3.75` (Apache-2.0) and `net.java.dev.jna:jna:5.18.1` (dual-licensed Apache-2.0 / LGPL-2.1-or-later; this project uses the Apache-2.0 license option). The English acoustic model is `vosk-model-small-en-us-0.15`, distributed by Alpha Cephei under Apache-2.0. It is downloaded on first use, verified by SHA-256, and stored in the app's private files directory.
+PS Link's live game-audio dialogue translator uses ai.moonshine:moonshine-voice:0.1.6
+and the English Medium Streaming speech-to-text model. Audio is decoded game PCM
+provided by Chiaki; PS Link does not capture microphone audio for this feature.
+Recognition runs locally on the Android phone, followed by the existing Google ML Kit
+English-to-Arabic translation. Phone, TV and browser receivers display the translated
+captions and do not run the speech recognizer.
 
-The ASR input is the decoded PCM callback produced by the pinned Chiaki stream decoder. This feature does not capture or request microphone audio. The Android phone performs the subsequent English-to-Arabic translation with the already-used Google ML Kit on-device Translation SDK; TV and browser receivers only display translated captions.
+Moonshine Voice code and its English streaming speech-to-text models are released
+under the MIT License. See https://github.com/moonshine-ai/moonshine/blob/main/LICENSE.
+"""
+    notice_heading = "## Live English audio transcription — "
+    current_notices = read(notices)
+    if notice_heading in current_notices:
+        updated_notices = (
+            current_notices[:current_notices.index(notice_heading)].rstrip()
+            + "\n\n" + notice.strip() + "\n"
+        )
+        write(notices, updated_notices)
+    else:
+        append_section(notices, "## Live English audio transcription — Moonshine Voice", notice)
 
-Model source: https://alphacephei.com/vosk/models
-'''
-    append_section(notices, "## Live English audio transcription — Vosk and JNA", notice)
-
+    # Keep the bootstrap hook installed when Chiaki is regenerated.
     upstream = ROOT / "scripts/prepare_pslink_upstream.py"
-    hook = f'''# {MARKER}
-# Keep the optional audio-dialogue feature installed whenever pinned Chiaki is regenerated.
-import pathlib as _pslink_audio_pathlib
-import runpy as _pslink_audio_runpy
-_pslink_audio_script = _pslink_audio_pathlib.Path(__file__).resolve().parent / "prepare_pslink_audio_dialogue.py"
-if not _pslink_audio_script.is_file():
-    raise SystemExit(f"Missing PS Link audio dialogue overlay: {{_pslink_audio_script}}")
-_pslink_audio_runpy.run_path(str(_pslink_audio_script), run_name="__main__")
-'''
+    hook = (
+        f"# {MARKER}\n"
+        "# Keep the optional audio-dialogue feature installed whenever pinned Chiaki is regenerated.\n"
+        "import pathlib as _pslink_audio_pathlib\n"
+        "import runpy as _pslink_audio_runpy\n"
+        "_pslink_audio_script = _pslink_audio_pathlib.Path(__file__).resolve().parent / \"prepare_pslink_audio_dialogue.py\"\n"
+        "if not _pslink_audio_script.is_file():\n"
+        "    raise SystemExit(f\"Missing PS Link audio dialogue overlay: {_pslink_audio_script}\")\n"
+        "_pslink_audio_runpy.run_path(str(_pslink_audio_script), run_name=\"__main__\")\n"
+    )
     append_section(upstream, MARKER, hook)
 
+    # Compile and run this contract test in the source gate (idempotently).
     check_source = ROOT / "scripts/check-source.sh"
     source = read(check_source)
-    compile_marker = "scripts/prepare_pslink_audio_dialogue.py"
-    if compile_marker not in source:
+    if "scripts/prepare_pslink_audio_dialogue.py" not in source:
         anchor = "scripts/prepare_pslink_gameplay_experience.py\n"
         source = replace_once(
-            source,
-            anchor,
+            source, anchor,
             "scripts/prepare_pslink_gameplay_experience.py scripts/prepare_pslink_audio_dialogue.py\n",
             "compile the audio dialogue installer in the source gate",
         )
     test_line = "python3 tests/test_pslink_audio_dialogue_contract.py"
     if test_line not in source:
         anchor = "python3 tests/test_hls_audio_repair_contracts.py\n"
-        source = replace_once(source, anchor, anchor + test_line + "\n", "register the audio dialogue contract test")
+        source = replace_once(source, anchor, anchor + test_line + "\n",
+                              "register the audio dialogue contract test")
     write(check_source, source)
 
+    # Remove obsolete Vosk feature assertions and require the real Moonshine path.
     feature_check = ROOT / "scripts/check-pslink-features.sh"
     source = read(feature_check)
+    source = "\n".join(
+        line for line in source.splitlines()
+        if not any(token in line for token in (
+            "vosk-android", "acceptWaveForm", "org.vosk", "com.sun.jna"
+        ))
+    ) + "\n"
     checks = (
-        "need mobile/build.gradle.kts 'com.alphacephei:vosk-android:0.3.75@aar'\n"
-        "need mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt 'fun offerPcm'\n"
-        "need mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt 'acceptWaveForm'\n"
-        "need mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt 'publishCaptionsToReceivers'\n"
-        "need scripts/prepare_pslink_audio_dialogue.py 'PSLINK_AUDIO_DIALOGUE_AUTORUN_V1'\n"
+        "need mobile/build.gradle.kts 'ai.moonshine:moonshine-voice:0.1.6'",
+        "need mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt 'MoonshineMediumStreamingAsr'",
+        "need mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt 'asr.addPcm16Le(mono16kPcm, TARGET_SAMPLE_RATE)'",
+        "need mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt 'publishCaptionsToReceivers'",
+        "need mobile/src/main/java/com/pslink/mobile/MoonshineMediumStreamingAsr.kt 'ModelSpec.stt(\"en\", JNI.MOONSHINE_MODEL_ARCH_MEDIUM_STREAMING, false)'",
+        "need scripts/prepare_pslink_audio_dialogue.py 'PSLINK_AUDIO_DIALOGUE_AUTORUN_V1'",
     )
-    if "LiveAudioDialogueTranslator.kt" not in source:
+    missing_checks = [line for line in checks if line not in source]
+    if missing_checks:
         anchor = 'echo "PS Link feature static checks passed. Gradle compilation and live PS5/TV hardware tests are still required."'
-        source = replace_once(source, anchor, checks + anchor, "add static guards for game-audio dialogue translation")
+        source = replace_once(source, anchor, "\n".join(missing_checks) + "\n" + anchor,
+                              "add Moonshine static integration checks")
     write(feature_check, source)
 
 
@@ -338,19 +385,27 @@ def install() -> None:
         subprocess.run([sys.executable, str(ROOT / "scripts/prepare_pslink_translation_mode_session.py"), "--install"], cwd=ROOT, check=True)
     patch_project_files()
     print("PS Link audio dialogue source overlay installed.")
-    print("Input: Chiaki decoded game PCM -> Vosk English ASR -> ML Kit English-to-Arabic -> phone/TV/browser captions.")
+    print("Input: Chiaki decoded game PCM -> Moonshine Medium English ASR -> ML Kit English-to-Arabic -> phone/TV/browser captions.")
 
 
 def check() -> None:
     required = {
-        ROOT / "mobile/build.gradle.kts": (VOSK_DEP, JNA_DEP),
-        ROOT / "mobile/proguard-rules.pro": ("PSLINK_VOSK_JNA_KEEP_RULES_V1", "org.vosk.**"),
+        ROOT / "mobile/build.gradle.kts": (MOONSHINE_DEP,),
+        ROOT / "mobile/proguard-rules.pro": (
+            "PSLINK_MOONSHINE_JNI_KEEP_RULES_V1", "ai.moonshine.voice.**"
+        ),
         ROOT / "mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt": (
-            "fun offerPcm", "Recognizer(model", "acceptWaveForm", "Chiaki", "SHA-256"
+            "fun offerPcm", "MoonshineMediumStreamingAsr",
+            "asr.addPcm16Le(mono16kPcm, TARGET_SAMPLE_RATE)", "Chiaki",
+            "publishCaptionsToReceivers"
+        ),
+        ROOT / "mobile/src/main/java/com/pslink/mobile/MoonshineMediumStreamingAsr.kt": (
+            "fun addPcm16Le",
+            "ModelSpec.stt(\"en\", JNI.MOONSHINE_MODEL_ARCH_MEDIUM_STREAMING, false)"
         ),
         ROOT / "scripts/prepare_pslink_upstream.py": (MARKER,),
         ROOT / "scripts/check-source.sh": ("tests/test_pslink_audio_dialogue_contract.py",),
-        ROOT / "scripts/check-pslink-features.sh": ("LiveAudioDialogueTranslator.kt",),
+        ROOT / "scripts/check-pslink-features.sh": ("MoonshineMediumStreamingAsr",),
     }
     missing = []
     for path, tokens in required.items():
@@ -361,9 +416,32 @@ def check() -> None:
         for token in tokens:
             if token not in content:
                 missing.append(f"missing {token!r} in {path.relative_to(ROOT)}")
+
+    forbidden = (
+        "com.alphacephei:vosk-android", "net.java.dev.jna:jna",
+        "org.vosk.", "com.sun.jna."
+    )
+    inspected = (
+        ROOT / "mobile/build.gradle.kts",
+        ROOT / "mobile/proguard-rules.pro",
+        ROOT / "mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt",
+        ROOT / "mobile/src/main/java/com/pslink/mobile/MoonshineMediumStreamingAsr.kt",
+    )
+    for path in inspected:
+        if path.is_file():
+            content = path.read_text(encoding="utf-8")
+            for token in forbidden:
+                if token in content:
+                    missing.append(f"obsolete ASR token {token!r} remains in {path.relative_to(ROOT)}")
+
     if CHI.is_dir():
-        for path, tokens in ((STREAM, (HLS_CALL, AUDIO_OFFER, "psLinkAudioTranslateButton", "psLinkTranslationModeButton", "applyPsLinkTranslationMode", "PSLINK_TRANSLATION_MODE_SESSION_HELPER_V1", "psLinkRecordingActive")),
-                             (LAYOUT, ('android:id="@+id/psLinkAudioTranslateButton"', 'android:id="@+id/psLinkTranslationModeButton"'))):
+        for path, tokens in (
+            (STREAM, (HLS_CALL, AUDIO_OFFER, "psLinkAudioTranslateButton",
+                      "psLinkTranslationModeButton", "applyPsLinkTranslationMode",
+                      "PSLINK_TRANSLATION_MODE_SESSION_HELPER_V1", "psLinkRecordingActive")),
+            (LAYOUT, ('android:id="@+id/psLinkAudioTranslateButton"',
+                      'android:id="@+id/psLinkTranslationModeButton"')),
+        ):
             if not path.is_file():
                 missing.append(f"missing {path.relative_to(ROOT)}")
                 continue
@@ -373,7 +451,7 @@ def check() -> None:
                     missing.append(f"missing {token!r} in {path.relative_to(ROOT)}")
     if missing:
         raise SystemExit("Audio dialogue verification failed:\n- " + "\n- ".join(missing))
-    print("Audio dialogue source checks passed.")
+    print("Moonshine audio dialogue source checks passed.")
 
 
 def main() -> None:
