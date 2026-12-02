@@ -1014,6 +1014,21 @@ AUDIO_MARKER = 'PSLINK_AUDIO_TEXT_ONLY_CAPTION_V1'
 
 def add_phone_audio_caption(source: str) -> str:
     if AUDIO_MARKER in source:
+        source = source.replace("textSize = 30f * scaledDensity", "textSize = 22f * scaledDensity")
+        old_font = (
+            "        var fontSize = min(34f * scaledDensity, max(27f * scaledDensity, surfaceHeight * 0.06f))\n"
+            "        val minimumFontSize = 16f * scaledDensity\n"
+        )
+        new_font = (
+            "        // PSLINK_AUDIO_CAPTION_FONT_REDUCTION_V1\n"
+            "        var fontSize = min(24f * scaledDensity, max(18f * scaledDensity, surfaceHeight * 0.042f))\n"
+            "        val minimumFontSize = 15f * scaledDensity\n"
+        )
+        if old_font in source:
+            source = source.replace(old_font, new_font, 1)
+        elif "var fontSize = min(24f * scaledDensity" in source:
+            if "PSLINK_AUDIO_CAPTION_FONT_REDUCTION_V1" not in source:
+                source = source.replace("        var fontSize = min(24f * scaledDensity", "        // PSLINK_AUDIO_CAPTION_FONT_REDUCTION_V1\n        var fontSize = min(24f * scaledDensity", 1)
         return source
     source = replace_once(
         source,
@@ -1023,14 +1038,14 @@ def add_phone_audio_caption(source: str) -> str:
         "    private val audioTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {\n"
         "        color = Color.WHITE\n"
         "        typeface = Typeface.create(\"sans-serif\", Typeface.BOLD)\n"
-        "        textSize = 30f * scaledDensity\n"
+        "        textSize = 22f * scaledDensity\n"
         "        isSubpixelText = true\n"
         "        setShadowLayer(4f * density, 0f, 2f * density, Color.BLACK)\n"
         "    }\n"
         "    private val audioOutlinePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {\n"
         "        color = Color.argb(220, 0, 0, 0)\n"
         "        typeface = Typeface.create(\"sans-serif\", Typeface.BOLD)\n"
-        "        textSize = 30f * scaledDensity\n"
+        "        textSize = 22f * scaledDensity\n"
         "        style = Paint.Style.STROKE\n"
         "        strokeWidth = 2.7f * density\n"
         "    }\n",
@@ -1125,8 +1140,9 @@ def add_phone_audio_caption(source: str) -> str:
         if (spoken.isBlank()) return
 
         val contentWidth = (surfaceWidth * 0.94f).toInt().coerceAtLeast(160)
-        var fontSize = min(34f * scaledDensity, max(27f * scaledDensity, surfaceHeight * 0.06f))
-        val minimumFontSize = 16f * scaledDensity
+        // PSLINK_AUDIO_CAPTION_FONT_REDUCTION_V1
+        var fontSize = min(24f * scaledDensity, max(18f * scaledDensity, surfaceHeight * 0.042f))
+        val minimumFontSize = 15f * scaledDensity
         fun build(paint: TextPaint) = StaticLayout.Builder
             .obtain(spoken, 0, spoken.length, paint, contentWidth)
             .setAlignment(Layout.Alignment.ALIGN_CENTER)
@@ -1170,10 +1186,26 @@ def add_phone_audio_caption(source: str) -> str:
 def add_tv_audio_caption(source: str) -> str:
     # Upgrade already-generated views as well as future bootstrap templates.
     if AUDIO_MARKER in source:
-        return source.replace(
+        source = source.replace("textSize = 36f * density", "textSize = 24f * density")
+        old_font = (
+            "        var fontSize = min(36f * density, max(27f * density, height * 0.046f))\n"
+            "        val minimumFontSize = 16f * density\n"
+        )
+        new_font = (
+            "        // PSLINK_AUDIO_CAPTION_FONT_REDUCTION_V1\n"
+            "        var fontSize = min(28f * density, max(18f * density, height * 0.032f))\n"
+            "        val minimumFontSize = 14f * density\n"
+        )
+        if old_font in source:
+            source = source.replace(old_font, new_font, 1)
+        elif "var fontSize = min(28f * density" in source:
+            if "PSLINK_AUDIO_CAPTION_FONT_REDUCTION_V1" not in source:
+                source = source.replace("        var fontSize = min(28f * density", "        // PSLINK_AUDIO_CAPTION_FONT_REDUCTION_V1\n        var fontSize = min(28f * density", 1)
+        source = source.replace(
             "val bottomInset = max(18f * density, height * 0.045f)",
             "val bottomInset = max(22f * density, height * 0.045f)",
         )
+        return source
     source = replace_once(
         source,
         "    private var lines: List<TvCaptionLine> = emptyList()\n",
@@ -1188,14 +1220,14 @@ def add_tv_audio_caption(source: str) -> str:
         "    private val audioTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {\n"
         "        color = Color.WHITE\n"
         "        typeface = Typeface.create(\"sans-serif\", Typeface.BOLD)\n"
-        "        textSize = 36f * density\n"
+        "        textSize = 24f * density\n"
         "        isSubpixelText = true\n"
         "        setShadowLayer(5f * density, 0f, 2f * density, Color.BLACK)\n"
         "    }\n"
         "    private val audioOutlinePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {\n"
         "        color = Color.argb(220, 0, 0, 0)\n"
         "        typeface = Typeface.create(\"sans-serif\", Typeface.BOLD)\n"
-        "        textSize = 36f * density\n"
+        "        textSize = 24f * density\n"
         "        style = Paint.Style.STROKE\n"
         "        strokeWidth = 3f * density\n"
         "    }\n",
@@ -1272,8 +1304,9 @@ def add_tv_audio_caption(source: str) -> str:
             .trim()
         if (spoken.isBlank() || width <= 0 || height <= 0) return
         val contentWidth = (width * 0.94f).toInt().coerceAtLeast(160)
-        var fontSize = min(36f * density, max(27f * density, height * 0.046f))
-        val minimumFontSize = 16f * density
+        // PSLINK_AUDIO_CAPTION_FONT_REDUCTION_V1
+        var fontSize = min(28f * density, max(18f * density, height * 0.032f))
+        val minimumFontSize = 14f * density
         fun build(paint: TextPaint) = StaticLayout.Builder
             .obtain(spoken, 0, spoken.length, paint, contentWidth)
             .setAlignment(Layout.Alignment.ALIGN_CENTER)
@@ -1355,8 +1388,30 @@ def patch_tv_models(src: str, label: str) -> str:
     return src
 
 def patch_audio_spatial_renderer(src: str) -> str:
+    # Existing generated receivers already carry AUDIO_MARKER. Upgrade their
+    # audio font in place rather than returning before the font repair.
+    reduced_font = '        fontSize: clamp(rect.height * 0.024, 15, 26)\n'
+    marked_reduced_font = (
+        '        // PSLINK_AUDIO_CAPTION_FONT_REDUCTION_V1\n'
+        + reduced_font
+    )
+    old_font = '        fontSize: clamp(rect.height * 0.040, 21, 39)\n'
+
     if AUDIO_MARKER in src:
+        old_count = src.count(old_font)
+        reduced_count = src.count(reduced_font)
+        if old_count == 1 and reduced_count == 0:
+            src = src.replace(old_font, marked_reduced_font, 1)
+        elif old_count == 0 and reduced_count == 1:
+            if "PSLINK_AUDIO_CAPTION_FONT_REDUCTION_V1" not in src:
+                src = src.replace(reduced_font, marked_reduced_font, 1)
+        else:
+            raise SystemExit(
+                "Browser audio font repair: expected exactly one old or reduced font rule; "
+                f"found old={old_count}, reduced={reduced_count}"
+            )
         return src
+
     src = replace_once(
         src,
         '      direction: line.direction === "ltr" ? "ltr" : "rtl"\n',
@@ -1373,9 +1428,10 @@ def patch_audio_spatial_renderer(src: str) -> str:
         '        top: rect.top + rect.height * 0.82,\n'
         '        width: rect.width * 0.92,\n'
         '        height: Math.min(rect.height * 0.16, 108),\n'
-        '        fontSize: clamp(rect.height * 0.040, 21, 39)\n'
+        '        // PSLINK_AUDIO_CAPTION_FONT_REDUCTION_V1\n'
+        '        fontSize: clamp(rect.height * 0.024, 15, 26)\n'
         '      } : fitCaptionBox(mapped, rect, clamp(rect.width * 0.020, 16, 36));\n',
-        "place audio captions in the lower safe area",
+        "place smaller audio captions in the lower safe area",
     )
     pairs = [
         ('      item.className = "pslink-caption-box";\n',
@@ -1415,7 +1471,6 @@ def patch_audio_spatial_renderer(src: str) -> str:
         '      if (audioCaption) setTimeout(function () { item.style.opacity = "1"; item.style.transform = "translateY(0)"; }, 0);\n',
         "animate audio caption arrival",
     )
-    # A fading old layer is removed shortly after the next frame has been installed.
     clear_old = (
         '    var old = document.getElementById("pslink-spatial-overlay");\n'
         '    if (old && old.parentNode) old.parentNode.removeChild(old);\n'

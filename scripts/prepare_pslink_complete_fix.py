@@ -220,6 +220,102 @@ def replace_kotlin_function(source: str, declaration: str, replacement: str, lab
     raise SystemExit(f"Unclosed Kotlin function body while patching {label}")
 
 
+
+def replace_once_in_kotlin_function(
+    source: str, declaration: str, old: str, new: str, label: str
+) -> str:
+    """Replace one anchor only inside a uniquely identified Kotlin function."""
+    import re
+
+    matches = list(re.finditer(re.escape(declaration), source))
+    if len(matches) != 1:
+        raise SystemExit(f"Cannot locate {label} function: expected one declaration, found {len(matches)}")
+    start = matches[0].start()
+    brace = source.find("{", matches[0].end())
+    if brace < 0:
+        raise SystemExit(f"Cannot locate body for {label}")
+
+    depth = 0
+    i = brace
+    in_string = False
+    triple = False
+    in_char = False
+    escaped = False
+    line_comment = False
+    block_comment = False
+    end = None
+    while i < len(source):
+        c = source[i]
+        n = source[i + 1] if i + 1 < len(source) else ""
+        if line_comment:
+            if c == "\n":
+                line_comment = False
+        elif block_comment:
+            if c == "*" and n == "/":
+                block_comment = False
+                i += 1
+        elif in_string:
+            if triple:
+                if source.startswith('"""', i):
+                    in_string = False
+                    triple = False
+                    i += 2
+            elif escaped:
+                escaped = False
+            elif c == "\\":
+                escaped = True
+            elif c == '"':
+                in_string = False
+        elif in_char:
+            if escaped:
+                escaped = False
+            elif c == "\\":
+                escaped = True
+            elif c == "'":
+                in_char = False
+        else:
+            if c == "/" and n == "/":
+                line_comment = True
+                i += 1
+            elif c == "/" and n == "*":
+                block_comment = True
+                i += 1
+            elif c == '"':
+                if source.startswith('"""', i):
+                    in_string = True
+                    triple = True
+                    i += 2
+                else:
+                    in_string = True
+            elif c == "'":
+                in_char = True
+            elif c == "{":
+                depth += 1
+            elif c == "}":
+                depth -= 1
+                if depth == 0:
+                    end = i + 1
+                    if end < len(source) and source[end] == "\r":
+                        end += 1
+                    if end < len(source) and source[end] == "\n":
+                        end += 1
+                    break
+        i += 1
+
+    if end is None:
+        raise SystemExit(f"Unclosed Kotlin function body while patching {label}")
+
+    function_text = source[start:end]
+    if new in function_text:
+        return source
+    count = function_text.count(old)
+    if count != 1:
+        raise SystemExit(
+            f"Anchor mismatch inside {label}: expected exactly one occurrence, found {count}; no file written"
+        )
+    patched_function = function_text.replace(old, new, 1)
+    return source[:start] + patched_function + source[end:]
+
 def patch_control_editor(source: str) -> str:
     # Restore the saved alpha value after the fragment view is recreated.
     source = replace_once(
@@ -770,19 +866,25 @@ def patch_runtime_upstream(root: Path) -> dict[Path, str]:
 </vector>
 '''
 
-    # Insert menu initialization at a stable point inside setupPsLinkFeatures().
+    # Insert menu initialization immediately before the unique translator construction.
+    # The livePrefs declaration is repeated in generated StreamActivity.kt, so it is
+    # intentionally not used as an anchor.
     if "binding.psLinkMenuButton.setOnClickListener { showPsLinkQuickMenu() }" not in stream:
-        stream = replace_once(
-            stream,
-            '\t\tval livePrefs = getSharedPreferences("pslink_live", MODE_PRIVATE)\n',
-            '\t\tval livePrefs = getSharedPreferences("pslink_live", MODE_PRIVATE)\n'
-            '\t\tbinding.overlay.isGone = true\n'
-            '\t\tbinding.overlay.alpha = 0.0f\n'
-            '\t\tbinding.psLinkToolsBar.isGone = true\n'
-            '\t\tbinding.psLinkCaptionText.isGone = true\n'
-            '\t\tbinding.psLinkMenuButton.setOnClickListener { showPsLinkQuickMenu() }\n',
-            "hide full toolbar and status text; wire the compact menu icon",
+        menu_anchor = "\t\tpsLinkTranslator = LiveGameTranslator(this, binding.surfaceView, psLinkTvClient,\n"
+        menu_setup = (
+            "\t\tbinding.overlay.isGone = true\n"
+            "\t\tbinding.overlay.alpha = 0.0f\n"
+            "\t\tbinding.psLinkToolsBar.isGone = true\n"
+            "\t\tbinding.psLinkCaptionText.isGone = true\n"
+            "\t\tbinding.psLinkMenuButton.setOnClickListener { showPsLinkQuickMenu() }\n"
         )
+        menu_anchor_count = stream.count(menu_anchor)
+        if menu_anchor_count != 1:
+            raise SystemExit(
+                "StreamActivity translator construction anchor mismatch: "
+                f"expected exactly 1 occurrence, found {menu_anchor_count}; no project file written"
+            )
+        stream = stream.replace(menu_anchor, menu_setup + menu_anchor, 1)
 
     # Keep Chiaki's legacy overlay hidden. The PS Link menu icon is the sole settings entry.
     if "PSLINK_CLEAN_STREAM_OVERLAY_V1" not in stream:
@@ -805,9 +907,10 @@ def patch_runtime_upstream(root: Path) -> dict[Path, str]:
     if 'status.startsWith("تعذر التقاط إطارات اللعبة")' not in stream:
         stream = replace_once(
             stream,
-            '\t\t\t\tbinding.psLinkCaptionText.text = status\n',
-            '\t\t\t\tbinding.psLinkCaptionText.text = status\n'
-            '\t\t\t\tif(status.startsWith("توقفت الترجمة الحية") || status.startsWith("تعذر التقاط إطارات اللعبة")) Toast.makeText(this, status, Toast.LENGTH_LONG).show()\n',
+            '\t\t\t{ status -> runOnUiThread {\n\t\t\t\tbinding.psLinkCaptionText.text = status\n\t\t\t\tif(!psLinkTranslator?.isEnabled.orFalse()) {\n',
+            '\t\t\t{ status -> runOnUiThread {\n\t\t\t\tbinding.psLinkCaptionText.text = status\n'
+            '\t\t\t\tif(status.startsWith("توقفت الترجمة الحية") || status.startsWith("تعذر التقاط إطارات اللعبة")) Toast.makeText(this, status, Toast.LENGTH_LONG).show()\n'
+            '\t\t\t\tif(!psLinkTranslator?.isEnabled.orFalse()) {\n',
             "show translation errors without a permanent overlay label",
         )
 

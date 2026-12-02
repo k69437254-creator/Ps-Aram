@@ -39,5 +39,32 @@ class LiveCaptionBootstrapGeneratorTests(unittest.TestCase):
         self.assertNotIn("add_audio_caption_view(", source)
 
 
+    def test_audio_caption_font_reduction_survives_bootstrap_generation(self):
+        helper = load_helper()
+        phone = helper.add_phone_audio_caption(helper.phone_caption_view_source())
+        self.assertIn("PSLINK_AUDIO_CAPTION_FONT_REDUCTION_V1", phone)
+        self.assertIn(
+            "var fontSize = min(24f * scaledDensity, max(18f * scaledDensity, surfaceHeight * 0.042f))",
+            phone,
+        )
+        self.assertIn("val minimumFontSize = 15f * scaledDensity", phone)
+
+        for package in ("com.pslink.tv", "com.pslink.tvgoogle", "com.pslink.tvfire"):
+            with self.subTest(package=package):
+                tv = helper.add_tv_audio_caption(helper.tv_caption_view_source(package))
+                self.assertIn("PSLINK_AUDIO_CAPTION_FONT_REDUCTION_V1", tv)
+                self.assertIn(
+                    "var fontSize = min(28f * density, max(18f * density, height * 0.032f))",
+                    tv,
+                )
+                self.assertIn("val minimumFontSize = 14f * density", tv)
+
+        browser_path = ROOT / "receivers/shared/pslink-spatial-captions.js"
+        browser = helper.patch_audio_spatial_renderer(
+            helper.patch_spatial_js(browser_path.read_text(encoding="utf-8"))
+        )
+        self.assertIn("PSLINK_AUDIO_CAPTION_FONT_REDUCTION_V1", browser)
+        self.assertIn("fontSize: clamp(rect.height * 0.024, 15, 26)", browser)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

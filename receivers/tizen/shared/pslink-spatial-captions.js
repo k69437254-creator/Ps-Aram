@@ -136,7 +136,8 @@
         top: rect.top + rect.height * 0.82,
         width: rect.width * 0.92,
         height: Math.min(rect.height * 0.16, 108),
-        fontSize: clamp(rect.height * 0.040, 21, 39)
+        // PSLINK_AUDIO_CAPTION_FONT_REDUCTION_V1
+        fontSize: clamp(rect.height * 0.024, 15, 26)
       } : fitCaptionBox(mapped, rect, clamp(rect.width * 0.020, 16, 36));
       if (!fitted) return;
 
