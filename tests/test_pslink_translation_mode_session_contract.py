@@ -132,6 +132,7 @@ class TranslationModeSessionContracts(unittest.TestCase):
         result = patch_stream_activity(STREAM_FIXTURE)
         self.assertIn('"ترجمة النصوص من الشاشة (OCR)", "ترجمة صوت اللعبة"', result)
         self.assertIn('putString("translation_mode", mode)', result)
+        self.assertIn("PSLINK_OCR_GUARD_FOR_AUDIO_MODE_V1", result)
         self.assertIn('binding.psLinkTranslationModeButton.setOnClickListener', result)
 
     def test_audio_and_ocr_are_mutually_exclusive(self):

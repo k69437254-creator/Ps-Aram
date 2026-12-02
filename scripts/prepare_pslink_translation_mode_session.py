@@ -158,6 +158,69 @@ def _remove_old_bootstrap(setup: str) -> str:
     return setup
 
 
+def ensure_ocr_mode_guard(source: str) -> str:
+    """Block every OCR start while the saved gameplay mode is audio.
+
+    Accept both normal multi-line Kotlin bodies and compact `{}` fixture bodies.
+    """
+    marker = "PSLINK_OCR_GUARD_FOR_AUDIO_MODE_V1"
+    signature = re.compile(
+        r"(?m)^(?P<indent>[ \t]*)"
+        r"(?:(?:private|protected|internal|public)\s+)?"
+        r"fun\s+startPsLinkLiveTranslation\s*\(\s*"
+        r"language\s*:\s*String(?:\s*=\s*[^,\n)]+)?\s*"
+        r"\)\s*(?::\s*[A-Za-z_][A-Za-z0-9_?.<>]*\s*)?\{"
+    )
+    matches = list(signature.finditer(source))
+    if len(matches) != 1:
+        fail(
+            "Cannot uniquely locate startPsLinkLiveTranslation(language: String) "
+            f"to enforce saved audio mode (matches={len(matches)})"
+        )
+
+    match = matches[0]
+    # Idempotence: do not insert a second guard when the generated Kotlin already has it.
+    next_method = re.search(
+        r"(?m)^[ \t]*(?:(?:private|protected|internal|public)\s+)?fun\s+[A-Za-z0-9_]+\s*\(",
+        source[match.end():],
+    )
+    function_tail = source[match.end():]
+    if next_method:
+        function_tail = function_tail[:next_method.start()]
+    if marker in function_tail:
+        return source
+
+    indent = match.group("indent")
+    body_indent = indent + "\t"
+    deeper_indent = body_indent + "\t"
+    guard_lines = [
+        f"{body_indent}// {marker}",
+        f'{body_indent}val psLinkSavedMode = getSharedPreferences("pslink_live", MODE_PRIVATE)',
+        f'{body_indent}    .getString("translation_mode", "ocr").orEmpty()',
+        f'{body_indent}if (psLinkSavedMode == "audio") {{',
+        f'{deeper_indent}psLinkTranslator?.stop()',
+        f'{deeper_indent}binding.psLinkLiveOcrButton.text = "ترجمة حية"',
+        f'{deeper_indent}return',
+        f'{body_indent}}}',
+    ]
+    guard = "\n".join(guard_lines)
+    newline = "\r\n" if source[match.end():].startswith("\r\n") else "\n"
+
+    # If the opening brace already has a line ending, insert after that one.
+    # Otherwise (including compact `{}` fixtures), create a properly indented body.
+    if source[match.end():].startswith("\r\n"):
+        insertion_at = match.end() + 2
+        insertion = guard + newline + indent
+    elif source[match.end():].startswith("\n"):
+        insertion_at = match.end() + 1
+        insertion = guard + newline + indent
+    else:
+        insertion_at = match.end()
+        insertion = newline + guard + newline + indent
+
+    return source[:insertion_at] + insertion + source[insertion_at:]
+
+
 def patch_stream_activity(source: str) -> str:
     if MARKER in source:
         required = (
@@ -192,7 +255,7 @@ def patch_stream_activity(source: str) -> str:
                 indent + "binding.psLinkToolsBar.bringToFront()\n"
             )
             cleaned = cleaned[:header.end()] + visible + cleaned[header.end():]
-        return source[:setup_match.start()] + cleaned + source[setup_end:]
+        return ensure_ocr_mode_guard(source[:setup_match.start()] + cleaned + source[setup_end:])
 
     for token in (AUDIO_MARKER, "psLinkAudioDialogueTranslator = LiveAudioDialogueTranslator(",
                   "private fun togglePsLinkAudioDialogueTranslation()", "psLinkAudioTranslateButton"):
@@ -257,7 +320,7 @@ def patch_stream_activity(source: str) -> str:
     )
     if MARKER not in source:
         fail("Failed to mark the saved translation-mode runtime")
-    return source
+    return ensure_ocr_mode_guard(source)
 
 
 def patch_layout(source: str) -> str:
@@ -334,6 +397,7 @@ def check() -> None:
                   "applyPsLinkTranslationMode(psLinkSavedTranslationMode)",
                   "private fun applyPsLinkTranslationMode(requestedMode: String)",
                   'putString("translation_mode", mode)',
+                  "PSLINK_OCR_GUARD_FOR_AUDIO_MODE_V1",
                   "psLinkAudioDialogueTranslator?.offerPcm(data, sampleRate, channels, ptsNs)"):
         if token not in stream:
             fail("Runtime missing: " + token)

@@ -14,6 +14,7 @@ python3 tests/test_pslink_cinematic_audio_captions.py
 python3 tests/test_pslink_translation_mode_session_contract.py
 python3 tests/test_pslink_gameplay_translation_mode_ci_gate.py
 python3 tests/test_pslink_audio_model_preloader_contract.py
+python3 tests/test_pslink_audio_dialogue_runtime_repair.py
 python3 tests/test_pslink_translation_modes.py
 python3 tests/test_pslink_native_audio_callback_guard.py
 # PSLINK_CONSOLIDATED_REPAIR_REGRESSION_GATE_V1

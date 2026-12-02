@@ -1,13 +1,13 @@
 # PS Link live game-audio dialogue model
 
-- ASR runtime: `com.alphacephei:vosk-android:0.3.75@aar`.
-- JNI binding: `net.java.dev.jna:jna:5.18.1@aar`.
-- Speech model: `vosk-model-small-en-us-0.15` (English US, Apache-2.0).
-- Download: `https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip`.
-- Expected archive size: `41,205,931` bytes.
-- Expected SHA-256: `30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498`.
-- Input: signed PCM16 decoded from the active Chiaki game stream. The native callback only enqueues a bounded copy; speech processing happens on a worker thread.
-- Processing: stereo-to-mono downmix, band-limited streaming resample to 16 kHz (anti-alias low-pass FIR), Vosk final speech segments coalesced across a short quiet window with boundary-overlap de-duplication, then one ML Kit English-to-Arabic translation per completed phrase. Unstable partial hypotheses are not shown.
-- Output: phone caption overlay, paired Android TV receiver, and authenticated phone-hosted browser/Roku caption receivers.
+- ASR runtime: `ai.moonshine:moonshine-voice:0.1.6`.
+- Speech model: Moonshine Medium Streaming, English (`MOONSHINE_MODEL_ARCH_MEDIUM_STREAMING`).
+- ASR model source/cache: Moonshine `ModelSpec.stt("en", MOONSHINE_MODEL_ARCH_MEDIUM_STREAMING, false)` with `AssetDownloader` and `ModelCache` in app-private storage.
+- Translation: Google ML Kit English-to-Arabic translation model, downloaded on first use and cached for offline use.
+- Input: signed PCM16 decoded from the active Chiaki game stream. PS Link does not use the microphone for this path.
+- Processing: bounded PCM queue, stereo-to-mono downmix, band-limited resampling to 16 kHz, Moonshine completed speech segments, sentence coalescing, then ML Kit English-to-Arabic translation.
+- Output: Android phone caption overlay and paired TV/browser receiver caption paths.
 
-The Vosk model is downloaded on first use to app-private storage, hash-verified before extraction, checked for its complete acoustic/configuration/graph/i-vector file set, and installed under a process-wide lock using a staging-directory promotion. Model downloads may use any active internet connection (Wi-Fi or mobile data); the Vosk archive is about 40 MB. Extraction has path-traversal, entry-count, and uncompressed-size limits. This feature does not record microphone audio. The project still requires an Android build and a real PS5 stream test before runtime support can be certified.
+The first run requires an internet connection to fetch both model sets. Later runs use the local model caches. Voice recognition quality depends on game mix, dialogue level, music/effects, accent, and whether the game audio stream actually contains dialogue. The video supplied with the repair request contains no audio stream, so it can confirm the on-screen mode/overlay state but cannot verify that dialogue audio reached the app.
+
+The source-level tests verify callback wiring and rendering contracts. A completed Android build is not a substitute for a real PS5 dialogue test on the target phone.

@@ -50,7 +50,10 @@ class PlatformHubActivity : AppCompatActivity() {
         window.navigationBarColor = bg
 
         when (intent.getStringExtra(EXTRA_PLATFORM)) {
-            PLAYSTATION -> playStationPage()
+            PLAYSTATION -> {
+                startAudioModelPreparation()
+                playStationPage()
+            }
             XBOX -> xboxPage()
             else -> {
                 homePage()
@@ -61,13 +64,12 @@ class PlatformHubActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (intent.getStringExtra(EXTRA_PLATFORM).isNullOrBlank()) {
-            if (refreshHomeOnResume) {
-                refreshHomeOnResume = false
-                homePage()
-            }
-            if (!audioModelsReady && audioPreloadNeedsRetry) startAudioModelPreparation()
+        if (intent.getStringExtra(EXTRA_PLATFORM).isNullOrBlank() && refreshHomeOnResume) {
+            refreshHomeOnResume = false
+            homePage()
         }
+        if (intent.getStringExtra(EXTRA_PLATFORM) != XBOX &&
+            !audioModelsReady && audioPreloadNeedsRetry) startAudioModelPreparation()
     }
 
     override fun onDestroy() {
@@ -295,7 +297,7 @@ class PlatformHubActivity : AppCompatActivity() {
     }
 
     private fun startAudioModelPreparation() {
-        if (audioModelsReady || !intent.getStringExtra(EXTRA_PLATFORM).isNullOrBlank()) return
+        if (audioModelsReady || intent.getStringExtra(EXTRA_PLATFORM) == XBOX) return
         audioPreloadNeedsRetry = false
         audioModelRetryButton?.isEnabled = false
         lastAudioModelStatus = "جارٍ فحص ملفات محركات الترجمة الصوتية…"
@@ -528,6 +530,9 @@ class PlatformHubActivity : AppCompatActivity() {
         back(root)
         text(root, "PlayStation", 28f, white, true, 18)
         text(root, "PS4  •  PS5  •  Remote Play", 14f, blue, true, 5)
+
+        // PSLINK_AUDIO_PRELOAD_VISIBLE_ON_PLAYSTATION_PAGE_V1
+        addAudioModelPreparationCard(root)
 
         info(
             root,

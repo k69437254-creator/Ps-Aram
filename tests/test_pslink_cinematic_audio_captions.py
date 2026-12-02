@@ -135,6 +135,15 @@ class CinematicAudioCaptionContracts(unittest.TestCase):
                 self.assertNotIn("setEllipsize", tv_drawing)
                 self.assertNotIn(".take(240)", tv_drawing)
 
+    def test_on_draw_dispatches_audio_lines_to_text_only_renderer(self):
+        view = source("mobile/src/main/java/com/pslink/mobile/LiveCaptionOverlayView.kt")
+        start = view.index("override fun onDraw(canvas: Canvas)")
+        end = view.index("// PSLINK_AUDIO_TEXT_ONLY_CAPTION_V1", start)
+        drawing = view[start:end]
+        self.assertIn("PSLINK_AUDIO_CAPTION_RENDER_DISPATCH_V1", drawing)
+        self.assertIn("drawAudioCaption(canvas)", drawing)
+        self.assertIn("CaptionSource.AUDIO", drawing)
+
     def test_ocr_spatial_renderer_is_preserved(self):
         view = source("mobile/src/main/java/com/pslink/mobile/LiveCaptionOverlayView.kt")
         self.assertIn("drawRoundRect(box", view)

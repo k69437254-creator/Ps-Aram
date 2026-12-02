@@ -48,7 +48,7 @@ class LiveAudioDialogueTranslator(
         val generation: Long
     )
 
-    private val queue = ArrayBlockingQueue<PcmChunk>(40)
+    private val queue = ArrayBlockingQueue<PcmChunk>(96)
     private val executor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "PSLink-Audio-Dialogue").apply { isDaemon = true }
     }
@@ -66,6 +66,8 @@ class LiveAudioDialogueTranslator(
     private val translationEpoch = AtomicLong(0L)
     // PSLINK_AUDIO_SENTENCE_COALESCER_V2: only completed speech segments are published; evolving ASR hypotheses stay private.
     private val firstPcmReported = AtomicBoolean(false)
+    private val droppedPcmChunks = AtomicLong(0L)
+    private val recognizedPhraseCount = AtomicLong(0L)
     // PSLINK_AUDIO_STOP_RACE_FIX_V1: serialize caption publish/clear against stop and stale timers.
     private val captionPublicationLock = Any()
 
@@ -146,12 +148,19 @@ class LiveAudioDialogueTranslator(
         if (ptsNs <= 0L || sampleRate !in 8_000..96_000 || channels !in 1..2) return
         if (data.size > MAX_PCM_CHUNK_BYTES || data.size % (channels * 2) != 0) return
         val chunk = PcmChunk(data.copyOf(), sampleRate, channels, streamGeneration.get())
-        val queued = if (queue.offer(chunk)) true else {
-            // PSLINK_AUDIO_QUEUE_OVERFLOW_RESYNC_V1: never join PCM across a dropped gap.
-            streamGeneration.incrementAndGet()
-            translationEpoch.incrementAndGet()
-            queue.clear()
-            queue.offer(chunk.copy(generation = streamGeneration.get()))
+        val queued = if (queue.offer(chunk)) {
+            true
+        } else {
+            // PSLINK_AUDIO_QUEUE_DROP_OLDEST_V2: preserve the ASR stream under backpressure.
+            // Dropping the whole queue and resetting Moonshine on every overflow can prevent
+            // a slow Medium model from ever receiving a complete utterance.
+            queue.poll()
+            val accepted = queue.offer(chunk)
+            val dropped = droppedPcmChunks.incrementAndGet()
+            if (dropped == 1L || dropped % 50L == 0L) {
+                emitStatus("محرك الصوت يتأخر عن البث؛ أُسقطت كتل صوت قديمة: $dropped")
+            }
+            accepted
         }
         if (queued && firstPcmReported.compareAndSet(false, true)) {
             emitStatus("تم استقبال صوت اللعبة من Chiaki؛ يجري تحليل الحوار…")
@@ -211,6 +220,10 @@ class LiveAudioDialogueTranslator(
                         if (!recognizedSegments.offer(item)) {
                             recognizedSegments.poll()
                             recognizedSegments.offer(item)
+                        }
+                        val phraseNumber = recognizedPhraseCount.incrementAndGet()
+                        if (phraseNumber == 1L || phraseNumber % 10L == 0L) {
+                            emitStatus("تعرّف Moonshine على جملة حوار إنجليزية ($phraseNumber)؛ جارٍ ترجمتها…")
                         }
                     }
                 },
@@ -380,7 +393,10 @@ class LiveAudioDialogueTranslator(
             }
         if (!isWorkerActive(workerId) || !accepting.get() ||
             translationEpoch.get() != epoch || streamGeneration.get() != expectedGeneration) return
-        publishTranslatedCaption(text, translated)
+        if (translated.isNotBlank()) {
+            publishTranslatedCaption(text, translated)
+            emitStatus("أُرسلت الترجمة العربية إلى شاشة اللعبة.")
+        }
     }
 
     private fun publishTranslatedCaption(source: String, translatedValue: String) {

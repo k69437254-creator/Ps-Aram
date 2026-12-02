@@ -49,13 +49,15 @@ class AudioModelPreloaderContracts(unittest.TestCase):
         self.assertIn("ModelCache.directoryFor(appContext, spec, null)", self.engine)
         self.assertIn("ensureModelPresent(", self.engine)
 
-    def test_pcm_queue_overflow_resets_recognizer_generation(self):
+    def test_pcm_queue_overflow_drops_oldest_without_resetting_moonshine(self):
         offer = self.translator.split("fun offerPcm", 1)[1].split("fun pause()", 1)[0]
-        self.assertIn("PSLINK_AUDIO_QUEUE_OVERFLOW_RESYNC_V1", offer)
-        self.assertIn("streamGeneration.incrementAndGet()", offer)
-        self.assertIn("translationEpoch.incrementAndGet()", offer)
-        self.assertIn("queue.clear()", offer)
-        self.assertIn("chunk.copy(generation = streamGeneration.get())", offer)
+        self.assertIn("PSLINK_AUDIO_QUEUE_DROP_OLDEST_V2", offer)
+        self.assertIn("queue.poll()", offer)
+        self.assertIn("droppedPcmChunks.incrementAndGet()", offer)
+        self.assertNotIn("queue.clear()", offer)
+        self.assertNotIn("streamGeneration.incrementAndGet()", offer)
+        self.assertNotIn("translationEpoch.incrementAndGet()", offer)
+        self.assertIn("ArrayBlockingQueue<PcmChunk>(96)", self.translator)
 
     def test_resampler_low_pass_filters_before_downsampling(self):
         self.assertIn("PSLINK_AUDIO_ASR_BANDLIMITED_RESAMPLER_V1", self.translator)

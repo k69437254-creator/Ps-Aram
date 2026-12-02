@@ -110,6 +110,12 @@ class LiveCaptionOverlayView @JvmOverloads constructor(
         val surface = targetSurface ?: return
         if (captionLines.isEmpty() || surface.width <= 0 || surface.height <= 0 || width <= 0 || height <= 0) return
 
+        // PSLINK_AUDIO_CAPTION_RENDER_DISPATCH_V1: route speech captions through the cinematic text-only renderer.
+        if (captionLines.any { it.sourceType == LiveGameTranslator.CaptionSource.AUDIO }) {
+            drawAudioCaption(canvas)
+            return
+        }
+
         val surfaceLocation = IntArray(2)
         val overlayLocation = IntArray(2)
         surface.getLocationOnScreen(surfaceLocation)

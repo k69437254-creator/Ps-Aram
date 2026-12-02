@@ -93,6 +93,11 @@ need mobile/src/main/java/com/pslink/mobile/PlatformHubActivity.kt 'PSLINK_TRANS
 need scripts/prepare_pslink_translation_mode_session.py 'PSLINK_GAMEPLAY_TOOLBAR_VISIBILITY_FIX_V1'
 need scripts/prepare_pslink_upstream.py 'PSLINK_SCROLLABLE_GAMEPLAY_TOOLBAR_V1'
 need scripts/prepare_pslink_audio_dialogue.py 'PSLINK_AUDIO_STATUS_VISIBILITY_FIX_V1'
+# PSLINK_AUDIO_DIALOGUE_RUNTIME_REPAIR_V1
+need mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt 'PSLINK_AUDIO_QUEUE_DROP_OLDEST_V2'
+need mobile/src/main/java/com/pslink/mobile/LiveCaptionOverlayView.kt 'PSLINK_AUDIO_CAPTION_RENDER_DISPATCH_V1'
+need scripts/prepare_pslink_translation_mode_session.py 'PSLINK_OCR_GUARD_FOR_AUDIO_MODE_V1'
+need mobile/src/main/java/com/pslink/mobile/PlatformHubActivity.kt 'PSLINK_AUDIO_PRELOAD_VISIBLE_ON_PLAYSTATION_PAGE_V1'
 # PSLINK_AUDIO_CAPTION_AND_UI_REPAIR_V1
 need mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt 'SENTENCE_QUIET_WINDOW_MS'
 need mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt 'PSLINK_NO_PROFANITY_REDACTION_V1'
