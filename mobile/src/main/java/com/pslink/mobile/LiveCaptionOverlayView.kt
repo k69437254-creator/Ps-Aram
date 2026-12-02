@@ -30,14 +30,14 @@ class LiveCaptionOverlayView @JvmOverloads constructor(
     private val audioTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
         typeface = Typeface.create("sans-serif", Typeface.BOLD)
-        textSize = 30f * scaledDensity
+        textSize = 22f * scaledDensity
         isSubpixelText = true
         setShadowLayer(4f * density, 0f, 2f * density, Color.BLACK)
     }
     private val audioOutlinePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.argb(220, 0, 0, 0)
         typeface = Typeface.create("sans-serif", Typeface.BOLD)
-        textSize = 30f * scaledDensity
+        textSize = 22f * scaledDensity
         style = Paint.Style.STROKE
         strokeWidth = 2.7f * density
     }
@@ -200,8 +200,9 @@ class LiveCaptionOverlayView @JvmOverloads constructor(
         if (spoken.isBlank()) return
 
         val contentWidth = (surfaceWidth * 0.94f).toInt().coerceAtLeast(160)
-        var fontSize = min(34f * scaledDensity, max(27f * scaledDensity, surfaceHeight * 0.06f))
-        val minimumFontSize = 16f * scaledDensity
+        // PSLINK_AUDIO_CAPTION_FONT_REDUCTION_V1
+        var fontSize = min(24f * scaledDensity, max(18f * scaledDensity, surfaceHeight * 0.042f))
+        val minimumFontSize = 15f * scaledDensity
         fun build(paint: TextPaint) = StaticLayout.Builder
             .obtain(spoken, 0, spoken.length, paint, contentWidth)
             .setAlignment(Layout.Alignment.ALIGN_CENTER)

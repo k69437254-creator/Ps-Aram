@@ -21,7 +21,6 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
-import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.floor
 import kotlin.math.abs
 import kotlin.math.cos
@@ -65,9 +64,11 @@ class LiveAudioDialogueTranslator(
     @Volatile private var lastFinalText = ""
     @Volatile private var lastFinalAtMs = 0L
     private val translationEpoch = AtomicLong(0L)
-    // PSLINK_AUDIO_SENTENCE_COALESCER_V2: only completed speech segments are published; evolving ASR hypotheses stay private.
+    // PSLINK_AUDIO_SENTENCE_COALESCER_V4: translate only complete utterances, never evolving partial hypotheses.
     private val firstPcmReported = AtomicBoolean(false)
     private val droppedPcmChunks = AtomicLong(0L)
+    // PSLINK_AUDIO_QUEUE_DISCONTINUITY_RESET_V1: never join ASR text across dropped PCM.
+    private val audioDiscontinuity = AtomicBoolean(false)
     private val recognizedPhraseCount = AtomicLong(0L)
     // PSLINK_AUDIO_STOP_RACE_FIX_V1: serialize caption publish/clear against stop and stale timers.
     private val captionPublicationLock = Any()
@@ -136,6 +137,7 @@ class LiveAudioDialogueTranslator(
     fun start() {
         if (closed.get() || !running.compareAndSet(false, true)) return
         queue.clear()
+        audioDiscontinuity.set(false)
         firstPcmReported.set(false)
         accepting.set(true)
         val workerId = workerIds.incrementAndGet()
@@ -161,9 +163,9 @@ class LiveAudioDialogueTranslator(
         val queued = if (queue.offer(chunk)) {
             true
         } else {
-            // PSLINK_AUDIO_QUEUE_DROP_OLDEST_V2: preserve the ASR stream under backpressure.
-            // Dropping the whole queue and resetting Moonshine on every overflow can prevent
-            // a slow Medium model from ever receiving a complete utterance.
+            // PSLINK_AUDIO_QUEUE_DROP_OLDEST_V2: discard only the oldest queued chunk.
+            // Reset ASR before consuming the remaining audio so text cannot bridge the gap.
+            audioDiscontinuity.set(true)
             queue.poll()
             val accepted = queue.offer(chunk)
             val dropped = droppedPcmChunks.incrementAndGet()
@@ -182,6 +184,7 @@ class LiveAudioDialogueTranslator(
         accepting.set(false)
         streamGeneration.incrementAndGet()
         queue.clear()
+        audioDiscontinuity.set(false)
         translationEpoch.incrementAndGet()
         clearCaptions()
     }
@@ -193,6 +196,7 @@ class LiveAudioDialogueTranslator(
     fun stop() {
         accepting.set(false)
         queue.clear()
+        audioDiscontinuity.set(false)
         streamGeneration.incrementAndGet()
         translationEpoch.incrementAndGet()
         val workerId = activeWorkerId.get()
@@ -207,24 +211,23 @@ class LiveAudioDialogueTranslator(
         executor.shutdownNow()
     }
 
-    private data class RecognizedSegment(val text: String, val generation: Long)
+    private data class RecognizedSegment(
+        val text: String,
+        val generation: Long,
+        val receivedAtMs: Long
+    )
 
     private data class TranslationRequest(
         val text: String,
-        val generation: Long,
-        val isPartial: Boolean,
-        val sequence: Long
+        val generation: Long
     )
 
-    // PSLINK_AUDIO_TRANSLATION_SESSION_V2: ML Kit work is asynchronous and never stalls PCM ingestion.
+    // PSLINK_AUDIO_TRANSLATION_SESSION_V3: completed utterances only; partial ASR hypotheses never enter ML Kit.
     private inner class TranslationSession(
         private val translator: Translator,
         private val workerId: Long
     ) : AutoCloseable {
         private val finals = ArrayBlockingQueue<TranslationRequest>(64)
-        private val latestPartial = AtomicReference<TranslationRequest?>(null)
-        private val sequence = AtomicLong(0L)
-        private val latestPartialSequence = AtomicLong(0L)
         private val modelReady = AtomicBoolean(false)
         private val pumping = AtomicBoolean(false)
         private val closed = AtomicBoolean(false)
@@ -258,10 +261,7 @@ class LiveAudioDialogueTranslator(
             if (clean.equals(lastFinalText, ignoreCase = true) && now - lastFinalAtMs < DUPLICATE_WINDOW_MS) return
             lastFinalText = clean
             lastFinalAtMs = now
-            latestPartial.set(null)
-            val invalidationSequence = sequence.incrementAndGet()
-            latestPartialSequence.set(invalidationSequence)
-            val request = TranslationRequest(clean, generation, false, sequence.incrementAndGet())
+            val request = TranslationRequest(clean, generation)
             if (!finals.offer(request)) {
                 finals.poll()
                 finals.offer(request)
@@ -270,23 +270,14 @@ class LiveAudioDialogueTranslator(
             pump()
         }
 
-        fun offerPartial(text: String, generation: Long) {
-            val clean = text.trim().take(MAX_UTTERANCE_CHARS)
-            if (clean.length < 2 || closed.get()) return
-            val requestSequence = sequence.incrementAndGet()
-            latestPartialSequence.set(requestSequence)
-            latestPartial.set(TranslationRequest(clean, generation, true, requestSequence))
-            pump()
-        }
-
         private fun pump() {
             if (closed.get() || !modelReady.get() || !pumping.compareAndSet(false, true)) return
             try {
                 executor.execute {
-                    val request = finals.poll() ?: latestPartial.getAndSet(null)
+                    val request = finals.poll()
                     if (request == null) {
                         pumping.set(false)
-                        if (finals.isNotEmpty() || latestPartial.get() != null) pump()
+                        if (finals.isNotEmpty()) pump()
                         return@execute
                     }
                     if (!isRequestCurrent(request)) {
@@ -294,7 +285,7 @@ class LiveAudioDialogueTranslator(
                         pump()
                         return@execute
                     }
-                    // PSLINK_NO_PROFANITY_REDACTION_V1: pass the recognized ASR text to ML Kit unchanged; PS Link applies no profanity filtering, masking, or word replacement.
+                    // PSLINK_NO_PROFANITY_REDACTION_V1: pass recognized ASR text to ML Kit unchanged.
                     val translationTask = try {
                         translator.translate(request.text)
                     } catch (error: Exception) {
@@ -308,16 +299,8 @@ class LiveAudioDialogueTranslator(
                             if (task.isSuccessful) {
                                 val translated = task.result?.trim().orEmpty()
                                 if (translated.isNotBlank() && isRequestCurrent(request)) {
-                                    publishTranslatedCaption(
-                                        request.text,
-                                        translated,
-                                        clearAfter = !request.isPartial
-                                    )
-                                    emitStatus(if (request.isPartial) {
-                                        "تُحدَّث ترجمة الحوار أثناء الكلام…"
-                                    } else {
-                                        "أُرسلت الترجمة العربية إلى شاشة اللعبة."
-                                    })
+                                    publishTranslatedCaption(request.text, translated, clearAfter = true)
+                                    emitStatus("أُرسلت الترجمة العربية إلى شاشة اللعبة.")
                                 }
                             } else {
                                 emitTranslationError(task.exception ?: IllegalStateException("ML Kit translation failed"), request)
@@ -334,10 +317,8 @@ class LiveAudioDialogueTranslator(
         }
 
         private fun isRequestCurrent(request: TranslationRequest): Boolean {
-            if (closed.get() || !isWorkerActive(workerId) || !accepting.get()) return false
-            if (streamGeneration.get() != request.generation) return false
-            if (!request.isPartial) return true
-            return latestPartialSequence.get() == request.sequence && finals.isEmpty()
+            return !closed.get() && isWorkerActive(workerId) && accepting.get() &&
+                streamGeneration.get() == request.generation
         }
 
         private fun emitTranslationError(error: Throwable, request: TranslationRequest) {
@@ -348,7 +329,6 @@ class LiveAudioDialogueTranslator(
 
         override fun close() {
             if (!closed.compareAndSet(false, true)) return
-            latestPartial.set(null)
             finals.clear()
             executor.shutdownNow()
         }
@@ -361,10 +341,7 @@ class LiveAudioDialogueTranslator(
         var failure: Exception? = null
         val resampler = StreamingMonoResampler()
         val recognizedSegments = ArrayBlockingQueue<RecognizedSegment>(40)
-        val partialTranscript = AtomicReference<String?>(null)
-        var pendingPartialText = ""
-        var lastPartialSubmittedText = ""
-        var lastPartialSubmittedAtMs = 0L
+        val lastPartialActivityAtMs = AtomicLong(0L)
         var currentGeneration = -1L
 
         try {
@@ -376,7 +353,11 @@ class LiveAudioDialogueTranslator(
                 onFinalText = { recognizedText ->
                     val rawText = recognizedText.trim()
                     if (rawText.isNotEmpty() && isWorkerActive(workerId) && accepting.get()) {
-                        val item = RecognizedSegment(rawText, streamGeneration.get())
+                        val item = RecognizedSegment(
+                            rawText,
+                            streamGeneration.get(),
+                            SystemClock.elapsedRealtime()
+                        )
                         if (!recognizedSegments.offer(item)) {
                             recognizedSegments.poll()
                             recognizedSegments.offer(item)
@@ -388,9 +369,9 @@ class LiveAudioDialogueTranslator(
                     }
                 },
                 onPartialText = { recognizedText ->
-                    val partial = recognizedText.trim()
-                    if (partial.isNotEmpty() && isWorkerActive(workerId) && accepting.get()) {
-                        partialTranscript.set(partial)
+                    if (recognizedText.isNotBlank() && isWorkerActive(workerId) && accepting.get()) {
+                        // Partial callbacks are timing signals only; they are never translated.
+                        lastPartialActivityAtMs.set(SystemClock.elapsedRealtime())
                     }
                 },
                 onStatus = { message -> emitStatus(message) },
@@ -423,26 +404,48 @@ class LiveAudioDialogueTranslator(
 
             var pendingUtterance = ""
             var pendingUtteranceAtMs = 0L
+
+            fun submitPendingUtterance() {
+                val sentence = pendingUtterance.trim()
+                if (sentence.length >= 2 && currentGeneration >= 0L) {
+                    translationSession?.offerFinal(sentence, currentGeneration)
+                }
+                pendingUtterance = ""
+                pendingUtteranceAtMs = 0L
+            }
+
+            // PSLINK_AUDIO_FINAL_UTTERANCE_LOOP_V1: sentence boundaries and quiet gaps gate translation.
             while (isWorkerActive(workerId)) {
                 val chunk = queue.poll(120, TimeUnit.MILLISECONDS)
                 if (chunk != null && (!accepting.get() || chunk.generation != streamGeneration.get())) {
                     continue
                 }
 
-                if (chunk != null && chunk.generation != currentGeneration) {
-                    if (currentGeneration >= 0L) {
-                        // Reset Moonshine's stream so PCM before and after a dropped/pause gap
-                        // can never be joined into one transcript.
+                // A lost PCM block is a hard ASR boundary. Clear all text buffered on the old stream.
+                if (audioDiscontinuity.getAndSet(false)) {
+                    if (currentGeneration >= 0L && (chunk == null || chunk.generation == currentGeneration)) {
                         asr.resetStream()
                     }
                     recognizedSegments.clear()
                     resampler.reset()
                     pendingUtterance = ""
                     pendingUtteranceAtMs = 0L
-                    pendingPartialText = ""
-                    lastPartialSubmittedText = ""
-                    lastPartialSubmittedAtMs = 0L
-                    partialTranscript.set(null)
+                    lastPartialActivityAtMs.set(0L)
+                    lastFinalText = ""
+                    lastFinalAtMs = 0L
+                    emitStatus("حدث انقطاع في تدفق صوت اللعبة؛ أُعيد ضبط التعرف لمنع دمج كلمات غير متصلة.")
+                }
+
+                if (chunk != null && chunk.generation != currentGeneration) {
+                    if (currentGeneration >= 0L) {
+                        // Reset Moonshine so PCM from different pause/session generations cannot join.
+                        asr.resetStream()
+                    }
+                    recognizedSegments.clear()
+                    resampler.reset()
+                    pendingUtterance = ""
+                    pendingUtteranceAtMs = 0L
+                    lastPartialActivityAtMs.set(0L)
                     lastFinalText = ""
                     lastFinalAtMs = 0L
                     currentGeneration = chunk.generation
@@ -451,8 +454,7 @@ class LiveAudioDialogueTranslator(
                 if (chunk != null) {
                     val mono16kPcm = resampler.convert(chunk.bytes, chunk.sampleRate, chunk.channels)
                     if (mono16kPcm.isNotEmpty()) {
-                        // Moonshine expects normalized mono float PCM. The helper converts the
-                        // resampled signed 16-bit little-endian game audio to [-1.0, 1.0].
+                        // Moonshine expects normalized mono float PCM; the helper converts signed 16-bit LE.
                         asr.addPcm16Le(mono16kPcm, TARGET_SAMPLE_RATE)
                     }
                 }
@@ -460,36 +462,33 @@ class LiveAudioDialogueTranslator(
                 while (true) {
                     val segment = recognizedSegments.poll() ?: break
                     if (segment.generation != currentGeneration) continue
-                    translationEpoch.incrementAndGet()
+
+                    if (pendingUtterance.isNotBlank()) {
+                        val gapSincePreviousFinal = (segment.receivedAtMs - pendingUtteranceAtMs).coerceAtLeast(0L)
+                        if (isSentenceTerminated(pendingUtterance) ||
+                            gapSincePreviousFinal >= SENTENCE_QUIET_WINDOW_MS) {
+                            submitPendingUtterance()
+                        }
+                    }
+
                     pendingUtterance = mergeSpeechSegments(pendingUtterance, segment.text)
                         .take(MAX_UTTERANCE_CHARS)
-                    pendingUtteranceAtMs = SystemClock.elapsedRealtime()
-                }
+                    pendingUtteranceAtMs = segment.receivedAtMs
 
-                val currentPartial = partialTranscript.getAndSet(null)?.trim().orEmpty()
-                if (currentPartial.isNotBlank()) pendingPartialText = currentPartial
-
-                val nowElapsedMs = SystemClock.elapsedRealtime()
-                if (pendingUtterance.isNotBlank() &&
-                    nowElapsedMs - pendingUtteranceAtMs >= SENTENCE_QUIET_WINDOW_MS) {
-                    val sentence = pendingUtterance.trim()
-                    pendingUtterance = ""
-                    pendingUtteranceAtMs = 0L
-                    pendingPartialText = ""
-                    lastPartialSubmittedText = ""
-                    if (sentence.length >= 2 && currentGeneration >= 0L) {
-                        translationSession?.offerFinal(sentence, currentGeneration)
+                    if (isSentenceTerminated(pendingUtterance) ||
+                        pendingUtterance.length >= MAX_UTTERANCE_CHARS) {
+                        submitPendingUtterance()
                     }
                 }
 
-                // Throttle evolving hypotheses; latest-wins prevents stale partials flooding ML Kit.
-                if (pendingUtterance.isBlank() && pendingPartialText.length >= 2 &&
-                    pendingPartialText != lastPartialSubmittedText && currentGeneration >= 0L &&
-                    recognizedSegments.isEmpty() &&
-                    nowElapsedMs - lastPartialSubmittedAtMs >= PARTIAL_TRANSLATION_INTERVAL_MS) {
-                    translationSession?.offerPartial(pendingPartialText, currentGeneration)
-                    lastPartialSubmittedText = pendingPartialText
-                    lastPartialSubmittedAtMs = nowElapsedMs
+                val nowElapsedMs = SystemClock.elapsedRealtime()
+                val lastSpeechActivityAtMs = maxOf(
+                    pendingUtteranceAtMs,
+                    lastPartialActivityAtMs.get()
+                )
+                if (pendingUtterance.isNotBlank() &&
+                    nowElapsedMs - lastSpeechActivityAtMs >= SENTENCE_QUIET_WINDOW_MS) {
+                    submitPendingUtterance()
                 }
             }
         } catch (interrupted: InterruptedException) {
@@ -528,7 +527,14 @@ class LiveAudioDialogueTranslator(
     private fun isWorkerActive(workerId: Long): Boolean =
         running.get() && activeWorkerId.get() == workerId && !closed.get()
 
-    // PSLINK_AUDIO_SENTENCE_COALESCER_V3: merge completed Moonshine lines without duplicate boundary words.
+    // PSLINK_AUDIO_SENTENCE_COALESCER_V4: merge final Moonshine lines without duplicate boundary words.
+    private fun isSentenceTerminated(text: String): Boolean {
+        val value = text.trim().trimEnd('\"', '”', '’', ')', ']', '}')
+        val terminal = value.lastOrNull()
+        return terminal == '.' || terminal == '!' || terminal == '?' ||
+            terminal == '…' || terminal == '؟'
+    }
+
     private fun mergeSpeechSegments(current: String, next: String): String {
         val left = current.trim()
         val right = next.trim()
@@ -751,7 +757,6 @@ class LiveAudioDialogueTranslator(
         private const val MAX_UTTERANCE_CHARS = 500
         private const val MAX_TRANSLATED_CHARS = 700
         private const val DUPLICATE_WINDOW_MS = 3_000L
-        private const val SENTENCE_QUIET_WINDOW_MS = 780L
-        private const val PARTIAL_TRANSLATION_INTERVAL_MS = 1_000L
+        private const val SENTENCE_QUIET_WINDOW_MS = 520L
     }
 }

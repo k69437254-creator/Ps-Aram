@@ -20,24 +20,24 @@ class AudioCaptionUiRepairTests(unittest.TestCase):
         self.assertIn("PSLINK_TRANSLATION_MODE_SHARED_PREFS_FIX_V1", method)
         self.assertIn("اختيار طريقة الترجمة", hub)
 
-    def test_audio_subtitles_coalesce_sentences_and_translate_live_partials(self):
-        # PSLINK_AUDIO_CAPTION_TEST_CONTRACT_V4: the V3 engine translates both
-        # evolving ASR hypotheses and coalesced completed phrases asynchronously.
+    def test_audio_subtitles_translate_completed_utterances_only(self):
+        # PSLINK_AUDIO_CAPTION_TEST_CONTRACT_V5: partial ASR is only a speech-activity signal.
         translator = read("mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt")
         loop_start = translator.index("while (isWorkerActive(workerId))")
-        loop_end = translator.index("// PSLINK_AUDIO_STOP_RACE_FIX_V1", loop_start)
+        loop_end = translator.index("// PSLINK_AUDIO_WORKER_OWNED_CLEANUP_V1", loop_start)
         loop = translator[loop_start:loop_end]
-        self.assertIn("PSLINK_AUDIO_SENTENCE_COALESCER_V3", translator)
-        self.assertIn("PSLINK_AUDIO_TRANSLATION_SESSION_V2", translator)
-        self.assertIn("pendingUtterance", loop)
+        self.assertIn("PSLINK_AUDIO_SENTENCE_COALESCER_V4", translator)
+        self.assertIn("PSLINK_AUDIO_TRANSLATION_SESSION_V3", translator)
+        self.assertIn("PSLINK_AUDIO_FINAL_UTTERANCE_LOOP_V1", translator)
+        self.assertIn("receivedAtMs", translator)
+        self.assertIn("isSentenceTerminated", loop)
         self.assertIn("SENTENCE_QUIET_WINDOW_MS", loop)
-        self.assertIn("val segment = recognizedSegments.poll() ?: break", loop)
-        self.assertIn("pendingUtterance = mergeSpeechSegments(pendingUtterance, segment.text)", loop)
-        self.assertIn("nowElapsedMs - pendingUtteranceAtMs >= SENTENCE_QUIET_WINDOW_MS", loop)
-        self.assertIn("translationSession?.offerFinal(sentence, currentGeneration)", loop)
-        self.assertIn("translationSession?.offerPartial(pendingPartialText, currentGeneration)", loop)
-        self.assertIn("PARTIAL_TRANSLATION_INTERVAL_MS", loop)
-        self.assertIn("recognizedSegments.isEmpty()", loop)
+        self.assertIn("submitPendingUtterance()", loop)
+        self.assertIn("translationSession?.offerFinal(sentence, currentGeneration)", translator)
+        self.assertIn("lastPartialActivityAtMs", loop)
+        self.assertNotIn("offerPartial(", translator)
+        self.assertNotIn("PARTIAL_TRANSLATION_INTERVAL_MS", translator)
+        self.assertIn("publishTranslatedCaption(request.text, translated, clearAfter = true)", translator)
         self.assertNotIn("translateAndPublish(sentence", loop)
         self.assertNotIn("recognizer.partialResult", loop)
 
@@ -48,9 +48,9 @@ class AudioCaptionUiRepairTests(unittest.TestCase):
         self.assertIn("بانتظار صوت اللعبة المفكوك من Chiaki", translator)
         audio_overlay = read("scripts/prepare_pslink_audio_dialogue.py")
         self.assertIn("psLinkAudioDialogueTranslator?.offerPcm(data, sampleRate, channels, ptsNs)", audio_overlay)
-        self.assertIn("PSLINK_AUDIO_STATUS_VISIBILITY_FIX_V1", audio_overlay)
+        self.assertIn("PSLINK_AUDIO_STATUS_VISIBILITY_FIX_V2", audio_overlay)
         self.assertIn("binding.psLinkCaptionText.isGone = true", audio_overlay)
-        self.assertIn("binding.psLinkCaptionText.isGone = false", audio_overlay)
+        self.assertNotIn("binding.psLinkCaptionText.isGone = false", audio_overlay)
 
     def test_gameplay_toolbar_is_scrollable_visible_and_has_mode_selector(self):
         upstream = read("scripts/prepare_pslink_upstream.py")
@@ -69,9 +69,10 @@ class AudioCaptionUiRepairTests(unittest.TestCase):
         gate = read("scripts/check-source.sh")
         self.assertIn("tests/test_pslink_audio_caption_repair.py", gate)
         feature_gate = read("scripts/check-pslink-features.sh")
-        self.assertIn("PSLINK_AUDIO_SENTENCE_COALESCER_V2", feature_gate)
+        self.assertIn("PSLINK_AUDIO_SENTENCE_COALESCER_V4", feature_gate)
+        self.assertIn("PSLINK_AUDIO_TRANSLATION_SESSION_V3", feature_gate)
         self.assertIn("firstPcmReported", feature_gate)
-        self.assertIn("PSLINK_AUDIO_STATUS_VISIBILITY_FIX_V1", feature_gate)
+        self.assertIn("PSLINK_AUDIO_STATUS_VISIBILITY_FIX_V2", feature_gate)
 
 
 if __name__ == "__main__":

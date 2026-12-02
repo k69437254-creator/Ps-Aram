@@ -20,15 +20,15 @@ class TranslationModeContracts(unittest.TestCase):
         self.assertIn("psLinkAudioDialogueTranslator?.start()", helper)
         self.assertIn("startPsLinkLiveTranslation(psLinkSourceLanguage)", helper)
 
-    def test_audio_asr_coalesces_completed_utterances_and_translates_live_partials(self):
-        # PSLINK_TRANSLATION_MODE_LIVE_PARTIAL_ASR_CONTRACT_V7
+    def test_audio_asr_translates_completed_utterances_only(self):
+        # PSLINK_TRANSLATION_MODE_FINAL_UTTERANCE_ASR_CONTRACT_V8
         audio = read("mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt")
         engine = read("mobile/src/main/java/com/pslink/mobile/MoonshineMediumStreamingAsr.kt")
         model = read("mobile/src/main/java/com/pslink/mobile/LiveGameTranslator.kt")
 
-        # Moonshine final lines are coalesced; evolving hypotheses use a separate live path.
-        self.assertIn("PSLINK_AUDIO_SENTENCE_COALESCER_V2", audio)
-        self.assertIn("PSLINK_AUDIO_TRANSLATION_SESSION_V2", audio)
+        self.assertIn("PSLINK_AUDIO_SENTENCE_COALESCER_V4", audio)
+        self.assertIn("PSLINK_AUDIO_TRANSLATION_SESSION_V3", audio)
+        self.assertIn("PSLINK_AUDIO_FINAL_UTTERANCE_LOOP_V1", audio)
         self.assertIn("MoonshineMediumStreamingAsr(", audio)
         self.assertIn("asr.addPcm16Le(mono16kPcm, TARGET_SAMPLE_RATE)", audio)
         self.assertIn("is TranscriptEvent.LineCompleted", engine)
@@ -38,12 +38,14 @@ class TranslationModeContracts(unittest.TestCase):
         self.assertIn("onFinalText = { recognizedText ->", audio)
         self.assertIn("onPartialText = { recognizedText ->", audio)
         self.assertIn("mergeSpeechSegments(pendingUtterance, segment.text)", audio)
-        self.assertIn("SENTENCE_QUIET_WINDOW_MS", audio)
+        self.assertIn("segment.receivedAtMs", audio)
+        self.assertIn("isSentenceTerminated", audio)
+        self.assertIn("SENTENCE_QUIET_WINDOW_MS = 520L", audio)
         self.assertIn("translationSession?.offerFinal(sentence, currentGeneration)", audio)
-        self.assertIn("PARTIAL_TRANSLATION_INTERVAL_MS", audio)
-        self.assertIn("translationSession?.offerPartial(pendingPartialText, currentGeneration)", audio)
+        self.assertIn("lastPartialActivityAtMs", audio)
+        self.assertNotIn("offerPartial(", audio)
+        self.assertNotIn("PARTIAL_TRANSLATION_INTERVAL_MS", audio)
 
-        # Translation is asynchronous and receives the recognized text without app-level censorship.
         self.assertIn("translator.translate(request.text)", audio)
         self.assertIn("translationTask.addOnCompleteListener", audio)
         self.assertNotIn("Tasks.await(translator.translate", audio)
@@ -60,8 +62,16 @@ class TranslationModeContracts(unittest.TestCase):
         browser = read("receivers/shared/pslink-spatial-captions.js")
         self.assertIn("PSLINK_AUDIO_TEXT_ONLY_CAPTION_V1", phone)
         self.assertIn("PSLINK_AUDIO_TEXT_ONLY_CAPTION_V1", tv)
+        self.assertIn("PSLINK_AUDIO_CAPTION_FONT_REDUCTION_V1", phone)
+        self.assertIn("PSLINK_AUDIO_CAPTION_FONT_REDUCTION_V1", tv)
+        self.assertIn("PSLINK_AUDIO_CAPTION_FONT_REDUCTION_V1", read("tv-google/app/src/main/java/com/pslink/tvgoogle/TvCaptionOverlayView.kt"))
+        self.assertIn("PSLINK_AUDIO_CAPTION_FONT_REDUCTION_V1", read("tv-fire/app/src/main/java/com/pslink/tvfire/TvCaptionOverlayView.kt"))
+        self.assertIn("PSLINK_AUDIO_CAPTION_FONT_REDUCTION_V1", browser)
         self.assertIn("surfaceHeight - bottomInset - fill.height", phone)
         self.assertIn("val bottomInset = max(22f * density, height * 0.045f)", tv)
+        self.assertIn("var fontSize = min(24f * scaledDensity, max(18f * scaledDensity, surfaceHeight * 0.042f))", phone)
+        self.assertIn("var fontSize = min(28f * density, max(18f * density, height * 0.032f))", tv)
+        self.assertIn("fontSize: clamp(rect.height * 0.024, 15, 26)", browser)
         self.assertIn("height - bottomInset - fill.height", tv)
         # Audio subtitles are drawn as text only; no opaque OCR-style rectangle follows this renderer.
         audio_draw = tv.split("private fun drawAudioCaption(canvas: Canvas)", 1)[1]

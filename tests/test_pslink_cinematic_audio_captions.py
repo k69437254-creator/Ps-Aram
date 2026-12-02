@@ -15,15 +15,23 @@ class CinematicAudioCaptionContracts(unittest.TestCase):
         start = translator.index("while (isWorkerActive(workerId))")
         end = translator.index("// PSLINK_AUDIO_STOP_RACE_FIX_V1", start)
         loop = translator[start:end]
-        self.assertIn("PSLINK_AUDIO_SENTENCE_COALESCER_V2", translator)
+        self.assertIn("PSLINK_AUDIO_SENTENCE_COALESCER_V4", translator)
         self.assertIn("queue.poll(120, TimeUnit.MILLISECONDS)", loop)
         self.assertIn("pendingUtterance", loop)
         self.assertIn("SENTENCE_QUIET_WINDOW_MS", loop)
         self.assertIn("val segment = recognizedSegments.poll() ?: break", loop)
         self.assertIn("pendingUtterance = mergeSpeechSegments(pendingUtterance, segment.text)", loop)
-        self.assertIn("translationSession?.offerFinal(sentence, currentGeneration)", loop)
-        self.assertIn("translationSession?.offerPartial(pendingPartialText, currentGeneration)", loop)
-        self.assertIn("PARTIAL_TRANSLATION_INTERVAL_MS", loop)
+        # PSLINK_AUDIO_FINAL_UTTERANCE_HELPER_TEST_V2: offerFinal belongs to the helper; the loop invokes that helper.
+        submit_start = translator.index("            fun submitPendingUtterance()")
+        submit_end = translator.index("            // PSLINK_AUDIO_FINAL_UTTERANCE_LOOP_V1", submit_start)
+        submitter = translator[submit_start:submit_end]
+        self.assertIn("translationSession?.offerFinal(sentence, currentGeneration)", submitter)
+        self.assertIn("submitPendingUtterance()", loop)
+        self.assertIn("PSLINK_AUDIO_FINAL_UTTERANCE_LOOP_V1", translator)
+        self.assertIn("private fun isSentenceTerminated(text: String)", translator)
+        self.assertIn("audioDiscontinuity.getAndSet(false)", translator)
+        self.assertNotIn("translationSession?.offerPartial(", translator)
+        self.assertNotIn("PARTIAL_TRANSLATION_INTERVAL_MS", translator)
         self.assertNotIn("recognizer.partialResult", loop)
 
     def test_segment_merger_removes_overlapping_boundary_words(self):
@@ -39,8 +47,8 @@ class CinematicAudioCaptionContracts(unittest.TestCase):
     def test_caption_is_not_app_level_censored_and_source_is_sent_unchanged(self):
         # PSLINK_AUDIO_CAPTION_NO_CENSOR_TEST_V6: test the active TranslationSession API, not removed V1 markers.
         translator = source("mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt")
-        self.assertIn("PSLINK_AUDIO_TRANSLATION_SESSION_V2", translator)
-        self.assertIn("TranslationRequest(clean, generation, false", translator)
+        self.assertIn("PSLINK_AUDIO_TRANSLATION_SESSION_V3", translator)
+        self.assertIn("TranslationRequest(clean, generation)", translator)
         self.assertIn("translator.translate(request.text)", translator)
         self.assertNotIn('replace(Regex("(?i).*\\\\*', translator)
         self.assertNotIn("[censored]", translator.lower())
@@ -169,7 +177,7 @@ class CinematicAudioCaptionContracts(unittest.TestCase):
         source_gate = source("scripts/check-source.sh")
         feature_gate = source("scripts/check-pslink-features.sh")
         self.assertIn("tests/test_pslink_cinematic_audio_captions.py", source_gate)
-        self.assertIn("PSLINK_AUDIO_SENTENCE_COALESCER_V2", feature_gate)
+        self.assertIn("PSLINK_AUDIO_SENTENCE_COALESCER_V4", feature_gate)
         self.assertIn("PSLINK_CINEMATIC_SUBTITLE_FADE_V2", feature_gate)
 
 
