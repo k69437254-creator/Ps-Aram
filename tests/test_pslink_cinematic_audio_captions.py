@@ -21,9 +21,9 @@ class CinematicAudioCaptionContracts(unittest.TestCase):
         self.assertIn("SENTENCE_QUIET_WINDOW_MS", loop)
         self.assertIn("val segment = recognizedSegments.poll() ?: break", loop)
         self.assertIn("pendingUtterance = mergeSpeechSegments(pendingUtterance, segment.text)", loop)
-        self.assertIn("translateAndPublish(sentence", loop)
-        self.assertNotIn("translatePartialAndPublish", translator)
-        self.assertNotIn("parsePartialText", translator)
+        self.assertIn("translationSession?.offerFinal(sentence, currentGeneration)", loop)
+        self.assertIn("translationSession?.offerPartial(pendingPartialText, currentGeneration)", loop)
+        self.assertIn("PARTIAL_TRANSLATION_INTERVAL_MS", loop)
         self.assertNotIn("recognizer.partialResult", loop)
 
     def test_segment_merger_removes_overlapping_boundary_words(self):
@@ -37,10 +37,12 @@ class CinematicAudioCaptionContracts(unittest.TestCase):
         self.assertIn("leftKeys == rightKeys", method)
 
     def test_caption_is_not_app_level_censored_and_source_is_sent_unchanged(self):
+        # PSLINK_AUDIO_CAPTION_NO_CENSOR_TEST_V6: test the active TranslationSession API, not removed V1 markers.
         translator = source("mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt")
-        self.assertIn("PSLINK_NO_PROFANITY_REDACTION_V1", translator)
-        self.assertIn("translator.translate(text)", translator)
-        self.assertNotIn("replace(Regex(\"(?i).*\\\\*", translator)
+        self.assertIn("PSLINK_AUDIO_TRANSLATION_SESSION_V2", translator)
+        self.assertIn("TranslationRequest(clean, generation, false", translator)
+        self.assertIn("translator.translate(request.text)", translator)
+        self.assertNotIn('replace(Regex("(?i).*\\\\*', translator)
         self.assertNotIn("[censored]", translator.lower())
 
     def test_subtitle_hold_time_scales_with_reading_length(self):

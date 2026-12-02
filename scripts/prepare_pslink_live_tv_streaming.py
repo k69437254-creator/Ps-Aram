@@ -708,11 +708,14 @@ static void pslink_live_dispatch_audio_sample(AndroidChiakiSession *session,
         pattern = r"static void android_chiaki_audio_recording_frame\s*\([^)]*\)"
         def audio_body(body: str) -> str:
             needle = "android_chiaki_video_decoder_audio_sample(&session->video_decoder, samples, samples_count);"
-            if "pslink_live_dispatch_audio_sample(session" in body:
-                return body
+            dispatch = "pslink_live_dispatch_audio_sample(session, samples, samples_count);"
+            # PSLINK_NATIVE_AUDIO_ASR_FIRST_V2: local ASR callback runs before optional recorder forwarding.
             if body.count(needle) != 1:
                 raise SystemExit("Expected native audio recorder callback from the existing PS Link audio overlay")
-            return body.replace(needle, needle + "\n        pslink_live_dispatch_audio_sample(session, samples, samples_count);", 1)
+            if dispatch in body:
+                return body.replace(needle + "\n        " + dispatch,
+                                    "/* PSLINK_NATIVE_AUDIO_ASR_FIRST_V2 */\n        " + dispatch + "\n        " + needle, 1)
+            return body.replace(needle, "/* PSLINK_NATIVE_AUDIO_ASR_FIRST_V2 */\n        " + dispatch + "\n        " + needle, 1)
         src = edit_c_function(src, pattern, "existing audio recorder callback", audio_body)
     write(jni, src)
 

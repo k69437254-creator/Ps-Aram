@@ -20,21 +20,35 @@ class TranslationModeContracts(unittest.TestCase):
         self.assertIn("psLinkAudioDialogueTranslator?.start()", helper)
         self.assertIn("startPsLinkLiveTranslation(psLinkSourceLanguage)", helper)
 
-    def test_audio_asr_publishes_only_completed_coalesced_utterances_and_source(self):
+    def test_audio_asr_coalesces_completed_utterances_and_translates_live_partials(self):
+        # PSLINK_TRANSLATION_MODE_LIVE_PARTIAL_ASR_CONTRACT_V7
         audio = read("mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt")
         engine = read("mobile/src/main/java/com/pslink/mobile/MoonshineMediumStreamingAsr.kt")
         model = read("mobile/src/main/java/com/pslink/mobile/LiveGameTranslator.kt")
-        # Only completed Moonshine line events are admitted to the caption pipeline.
-        self.assertNotIn("recognizer.partialResult", audio)
-        self.assertNotIn("PARTIAL_TRANSLATION_INTERVAL_MS", audio)
+
+        # Moonshine final lines are coalesced; evolving hypotheses use a separate live path.
         self.assertIn("PSLINK_AUDIO_SENTENCE_COALESCER_V2", audio)
+        self.assertIn("PSLINK_AUDIO_TRANSLATION_SESSION_V2", audio)
         self.assertIn("MoonshineMediumStreamingAsr(", audio)
         self.assertIn("asr.addPcm16Le(mono16kPcm, TARGET_SAMPLE_RATE)", audio)
         self.assertIn("is TranscriptEvent.LineCompleted", engine)
         self.assertIn("event.line.text?.trim().orEmpty()", engine)
+        self.assertIn("is TranscriptEvent.LineTextChanged", engine)
+        self.assertIn("onPartialText(partialText)", engine)
+        self.assertIn("onFinalText = { recognizedText ->", audio)
+        self.assertIn("onPartialText = { recognizedText ->", audio)
         self.assertIn("mergeSpeechSegments(pendingUtterance, segment.text)", audio)
         self.assertIn("SENTENCE_QUIET_WINDOW_MS", audio)
-        self.assertIn("translator.translate(text)", audio)
+        self.assertIn("translationSession?.offerFinal(sentence, currentGeneration)", audio)
+        self.assertIn("PARTIAL_TRANSLATION_INTERVAL_MS", audio)
+        self.assertIn("translationSession?.offerPartial(pendingPartialText, currentGeneration)", audio)
+
+        # Translation is asynchronous and receives the recognized text without app-level censorship.
+        self.assertIn("translator.translate(request.text)", audio)
+        self.assertIn("translationTask.addOnCompleteListener", audio)
+        self.assertNotIn("Tasks.await(translator.translate", audio)
+        self.assertNotIn(r'replace(Regex("(?i).*\*', audio)
+        self.assertNotIn("[censored]", audio.lower())
         self.assertIn("CaptionSource.AUDIO", audio)
         self.assertIn("enum class CaptionSource { OCR, AUDIO }", model)
         self.assertNotIn("partialPublicationLock", audio)

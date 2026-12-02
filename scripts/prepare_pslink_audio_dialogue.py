@@ -114,13 +114,23 @@ def patch_stream_activity() -> None:
     )
     if HLS_CALL not in source:
         raise SystemExit("Chiaki PCM-to-HLS bridge is missing from StreamActivity after overlay repair")
+    # PSLINK_AUDIO_FIRST_CALLBACK_V2: offer PCM to local ASR before any optional receiver.
     if AUDIO_OFFER not in source:
         source = replace_once(
             source,
-            HLS_CALL + "\n",
-            HLS_CALL + "\n\t\t\t" + AUDIO_OFFER + "\n",
-            "feed native Chiaki PCM into the speech recognizer",
+            "psLinkTvClient?.sendAudioSample(data, sampleRate, channels, ptsNs)\n",
+            AUDIO_OFFER + "\n\t\t\t" + "psLinkTvClient?.sendAudioSample(data, sampleRate, channels, ptsNs)" + "\n",
+            "feed decoded game PCM into local ASR before TV/HLS forwarding",
         )
+    else:
+        lines = source.splitlines(keepends=True)
+        offer_lines = [i for i, line in enumerate(lines) if AUDIO_OFFER in line]
+        tv_lines = [i for i, line in enumerate(lines) if "psLinkTvClient?.sendAudioSample(data, sampleRate, channels, ptsNs)" in line]
+        if len(offer_lines) == 1 and len(tv_lines) == 1 and offer_lines[0] > tv_lines[0]:
+            offer_line = lines.pop(offer_lines[0])
+            tv_index = next(i for i, line in enumerate(lines) if "psLinkTvClient?.sendAudioSample(data, sampleRate, channels, ptsNs)" in line)
+            lines.insert(tv_index, offer_line)
+            source = "".join(lines)
 
     if "psLinkAudioDialogueTranslator = LiveAudioDialogueTranslator(" not in source:
         audio_setup = '''\t\tpsLinkAudioDialogueTranslator = LiveAudioDialogueTranslator(this, psLinkTvClient,

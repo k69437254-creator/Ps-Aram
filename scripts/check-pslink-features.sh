@@ -233,3 +233,8 @@ if [[ -f "$ROOT/third_party/chiaki-ng/android/app/src/main/res/layout/fragment_c
   done
 fi
 echo "PS Link premium DualSense-style touch controls and layout migration checks passed."
+need mobile/src/main/java/com/pslink/mobile/MoonshineMediumStreamingAsr.kt 'PSLINK_MOONSHINE_PARTIAL_TRANSCRIPTS_V1'
+need mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt 'PSLINK_AUDIO_TRANSLATION_SESSION_V2'
+need mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt 'PARTIAL_TRANSLATION_INTERVAL_MS'
+need scripts/prepare_pslink_audio_dialogue.py 'PSLINK_AUDIO_FIRST_CALLBACK_V2'
+need scripts/prepare_pslink_live_tv_streaming.py 'PSLINK_NATIVE_AUDIO_ASR_FIRST_V2'

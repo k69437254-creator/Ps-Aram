@@ -21,6 +21,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.floor
 import kotlin.math.abs
 import kotlin.math.cos
@@ -208,12 +209,162 @@ class LiveAudioDialogueTranslator(
 
     private data class RecognizedSegment(val text: String, val generation: Long)
 
+    private data class TranslationRequest(
+        val text: String,
+        val generation: Long,
+        val isPartial: Boolean,
+        val sequence: Long
+    )
+
+    // PSLINK_AUDIO_TRANSLATION_SESSION_V2: ML Kit work is asynchronous and never stalls PCM ingestion.
+    private inner class TranslationSession(
+        private val translator: Translator,
+        private val workerId: Long
+    ) : AutoCloseable {
+        private val finals = ArrayBlockingQueue<TranslationRequest>(64)
+        private val latestPartial = AtomicReference<TranslationRequest?>(null)
+        private val sequence = AtomicLong(0L)
+        private val latestPartialSequence = AtomicLong(0L)
+        private val modelReady = AtomicBoolean(false)
+        private val pumping = AtomicBoolean(false)
+        private val closed = AtomicBoolean(false)
+        private val executor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "PSLink-Audio-Translation").apply { isDaemon = true }
+        }
+
+        init {
+            emitStatus("جارٍ تجهيز نموذج الترجمة الإنجليزية إلى العربية بالتوازي مع تحليل الصوت…")
+            try {
+                executor.execute {
+                    val preparation = runCatching { ensureTranslationModel(translator) }
+                    if (closed.get()) return@execute
+                    preparation.onSuccess {
+                        modelReady.set(true)
+                        emitStatus("نموذج الترجمة العربية جاهز؛ تستمر ترجمة الحوار الصوتي.")
+                        pump()
+                    }.onFailure { error ->
+                        emitStatus("تعذر تجهيز نموذج الترجمة العربية: ${error.message ?: \"خطأ غير معروف\"}")
+                    }
+                }
+            } catch (error: java.util.concurrent.RejectedExecutionException) {
+                if (!closed.get()) emitStatus("تعذر بدء تجهيز نموذج الترجمة العربية: ${error.message ?: \"خطأ غير معروف\"}")
+            }
+        }
+
+        fun offerFinal(text: String, generation: Long) {
+            val clean = text.trim().take(MAX_UTTERANCE_CHARS)
+            if (clean.length < 2 || closed.get()) return
+            val now = System.currentTimeMillis()
+            if (clean.equals(lastFinalText, ignoreCase = true) && now - lastFinalAtMs < DUPLICATE_WINDOW_MS) return
+            lastFinalText = clean
+            lastFinalAtMs = now
+            latestPartial.set(null)
+            val invalidationSequence = sequence.incrementAndGet()
+            latestPartialSequence.set(invalidationSequence)
+            val request = TranslationRequest(clean, generation, false, sequence.incrementAndGet())
+            if (!finals.offer(request)) {
+                finals.poll()
+                finals.offer(request)
+                emitStatus("تراكمت طلبات ترجمة الجمل؛ أُسقط أقدم طلب للحفاظ على استمرارية البث.")
+            }
+            pump()
+        }
+
+        fun offerPartial(text: String, generation: Long) {
+            val clean = text.trim().take(MAX_UTTERANCE_CHARS)
+            if (clean.length < 2 || closed.get()) return
+            val requestSequence = sequence.incrementAndGet()
+            latestPartialSequence.set(requestSequence)
+            latestPartial.set(TranslationRequest(clean, generation, true, requestSequence))
+            pump()
+        }
+
+        private fun pump() {
+            if (closed.get() || !modelReady.get() || !pumping.compareAndSet(false, true)) return
+            try {
+                executor.execute {
+                    val request = finals.poll() ?: latestPartial.getAndSet(null)
+                    if (request == null) {
+                        pumping.set(false)
+                        if (finals.isNotEmpty() || latestPartial.get() != null) pump()
+                        return@execute
+                    }
+                    if (!isRequestCurrent(request)) {
+                        pumping.set(false)
+                        pump()
+                        return@execute
+                    }
+                    // PSLINK_NO_PROFANITY_REDACTION_V1: pass the recognized ASR text to ML Kit unchanged; PS Link applies no profanity filtering, masking, or word replacement.
+                    val translationTask = try {
+                        translator.translate(request.text)
+                    } catch (error: Exception) {
+                        emitTranslationError(error, request)
+                        pumping.set(false)
+                        pump()
+                        return@execute
+                    }
+                    translationTask.addOnCompleteListener { task ->
+                        try {
+                            if (task.isSuccessful) {
+                                val translated = task.result?.trim().orEmpty()
+                                if (translated.isNotBlank() && isRequestCurrent(request)) {
+                                    publishTranslatedCaption(
+                                        request.text,
+                                        translated,
+                                        clearAfter = !request.isPartial
+                                    )
+                                    emitStatus(if (request.isPartial) {
+                                        "تُحدَّث ترجمة الحوار أثناء الكلام…"
+                                    } else {
+                                        "أُرسلت الترجمة العربية إلى شاشة اللعبة."
+                                    })
+                                }
+                            } else {
+                                emitTranslationError(task.exception ?: IllegalStateException("ML Kit translation failed"), request)
+                            }
+                        } finally {
+                            pumping.set(false)
+                            pump()
+                        }
+                    }
+                }
+            } catch (_: java.util.concurrent.RejectedExecutionException) {
+                pumping.set(false)
+            }
+        }
+
+        private fun isRequestCurrent(request: TranslationRequest): Boolean {
+            if (closed.get() || !isWorkerActive(workerId) || !accepting.get()) return false
+            if (streamGeneration.get() != request.generation) return false
+            if (!request.isPartial) return true
+            return latestPartialSequence.get() == request.sequence && finals.isEmpty()
+        }
+
+        private fun emitTranslationError(error: Throwable, request: TranslationRequest) {
+            if (isWorkerActive(workerId) && accepting.get() && streamGeneration.get() == request.generation) {
+                emitStatus("تعذرت ترجمة الحوار: ${error.message ?: "خطأ في خدمة الترجمة"}")
+            }
+        }
+
+        override fun close() {
+            if (!closed.compareAndSet(false, true)) return
+            latestPartial.set(null)
+            finals.clear()
+            executor.shutdownNow()
+        }
+    }
+
     private fun runRecognition(workerId: Long) {
         var asr: MoonshineMediumStreamingAsr? = null
         var translator: Translator? = null
+        var translationSession: TranslationSession? = null
         var failure: Exception? = null
         val resampler = StreamingMonoResampler()
         val recognizedSegments = ArrayBlockingQueue<RecognizedSegment>(40)
+        val partialTranscript = AtomicReference<String?>(null)
+        var pendingPartialText = ""
+        var lastPartialSubmittedText = ""
+        var lastPartialSubmittedAtMs = 0L
         var currentGeneration = -1L
 
         try {
@@ -236,6 +387,12 @@ class LiveAudioDialogueTranslator(
                         }
                     }
                 },
+                onPartialText = { recognizedText ->
+                    val partial = recognizedText.trim()
+                    if (partial.isNotEmpty() && isWorkerActive(workerId) && accepting.get()) {
+                        partialTranscript.set(partial)
+                    }
+                },
                 onStatus = { message -> emitStatus(message) },
                 onError = { error ->
                     if (isWorkerActive(workerId)) {
@@ -245,14 +402,15 @@ class LiveAudioDialogueTranslator(
             )
             asr.loadAndStart()
 
-            translator = Translation.getClient(
+            val activeTranslator = Translation.getClient(
                 TranslatorOptions.Builder()
                     .setSourceLanguage(com.google.mlkit.nl.translate.TranslateLanguage.ENGLISH)
                     .setTargetLanguage(com.google.mlkit.nl.translate.TranslateLanguage.ARABIC)
                     .build()
             )
-            emitStatus("جارٍ تجهيز الترجمة الإنجليزية إلى العربية…")
-            ensureTranslationModel(translator)
+            translator = activeTranslator
+            // Prepare ML Kit on the dedicated translation executor; PCM consumption continues meanwhile.
+            translationSession = TranslationSession(activeTranslator, workerId)
             if (!isWorkerActive(workerId)) return
 
             lastFinalText = ""
@@ -281,6 +439,10 @@ class LiveAudioDialogueTranslator(
                     resampler.reset()
                     pendingUtterance = ""
                     pendingUtteranceAtMs = 0L
+                    pendingPartialText = ""
+                    lastPartialSubmittedText = ""
+                    lastPartialSubmittedAtMs = 0L
+                    partialTranscript.set(null)
                     lastFinalText = ""
                     lastFinalAtMs = 0L
                     currentGeneration = chunk.generation
@@ -304,15 +466,30 @@ class LiveAudioDialogueTranslator(
                     pendingUtteranceAtMs = SystemClock.elapsedRealtime()
                 }
 
+                val currentPartial = partialTranscript.getAndSet(null)?.trim().orEmpty()
+                if (currentPartial.isNotBlank()) pendingPartialText = currentPartial
+
                 val nowElapsedMs = SystemClock.elapsedRealtime()
                 if (pendingUtterance.isNotBlank() &&
                     nowElapsedMs - pendingUtteranceAtMs >= SENTENCE_QUIET_WINDOW_MS) {
                     val sentence = pendingUtterance.trim()
                     pendingUtterance = ""
                     pendingUtteranceAtMs = 0L
+                    pendingPartialText = ""
+                    lastPartialSubmittedText = ""
                     if (sentence.length >= 2 && currentGeneration >= 0L) {
-                        translateAndPublish(sentence, translator, workerId, currentGeneration)
+                        translationSession?.offerFinal(sentence, currentGeneration)
                     }
+                }
+
+                // Throttle evolving hypotheses; latest-wins prevents stale partials flooding ML Kit.
+                if (pendingUtterance.isBlank() && pendingPartialText.length >= 2 &&
+                    pendingPartialText != lastPartialSubmittedText && currentGeneration >= 0L &&
+                    recognizedSegments.isEmpty() &&
+                    nowElapsedMs - lastPartialSubmittedAtMs >= PARTIAL_TRANSLATION_INTERVAL_MS) {
+                    translationSession?.offerPartial(pendingPartialText, currentGeneration)
+                    lastPartialSubmittedText = pendingPartialText
+                    lastPartialSubmittedAtMs = nowElapsedMs
                 }
             }
         } catch (interrupted: InterruptedException) {
@@ -325,6 +502,7 @@ class LiveAudioDialogueTranslator(
         } catch (error: Exception) {
             failure = error
         } finally {
+            runCatching { translationSession?.close() }
             runCatching { asr?.close() }
             runCatching { translator?.close() }
             // PSLINK_AUDIO_WORKER_OWNED_CLEANUP_V1: an old worker must never disable a newer session.
@@ -377,39 +555,13 @@ class LiveAudioDialogueTranslator(
         return "$left $right"
     }
 
-    // PSLINK_AUDIO_STOP_RACE_FIX_V1
-    private fun translateAndPublish(
+    // PSLINK_AUDIO_STOP_RACE_FIX_V1: captions are now published by TranslationSession callbacks.
+
+    private fun publishTranslatedCaption(
         source: String,
-        translator: Translator,
-        workerId: Long,
-        expectedGeneration: Long
+        translatedValue: String,
+        clearAfter: Boolean = true
     ) {
-        val text = source.trim().take(MAX_UTTERANCE_CHARS)
-        if (text.length < 2) return
-        val epoch = translationEpoch.get()
-        val now = System.currentTimeMillis()
-        if (text.equals(lastFinalText, ignoreCase = true) && now - lastFinalAtMs < DUPLICATE_WINDOW_MS) return
-        lastFinalText = text
-        lastFinalAtMs = now
-
-        // PSLINK_NO_PROFANITY_REDACTION_V1: pass recognized English words unchanged; no app-level censor or masking.
-        val translated = runCatching { Tasks.await(translator.translate(text)).trim() }
-            .getOrElse { error ->
-                if (isWorkerActive(workerId) && accepting.get() &&
-                    translationEpoch.get() == epoch && streamGeneration.get() == expectedGeneration) {
-                    emitStatus("تعذرت ترجمة الحوار: ${error.message ?: "خطأ في خدمة الترجمة"}")
-                }
-                return
-            }
-        if (!isWorkerActive(workerId) || !accepting.get() ||
-            translationEpoch.get() != epoch || streamGeneration.get() != expectedGeneration) return
-        if (translated.isNotBlank()) {
-            publishTranslatedCaption(text, translated)
-            emitStatus("أُرسلت الترجمة العربية إلى شاشة اللعبة.")
-        }
-    }
-
-    private fun publishTranslatedCaption(source: String, translatedValue: String) {
         val translated = translatedValue.trim().take(MAX_TRANSLATED_CHARS)
         if (translated.isBlank()) return
         synchronized(captionPublicationLock) {
@@ -427,10 +579,13 @@ class LiveAudioDialogueTranslator(
             )
             val timestampNs = System.nanoTime()
             val generation = captionGeneration.incrementAndGet()
-            tvClient?.sendCaptions(lines, timestampNs)
-            PhoneReceiverServer.publishCaptionsToReceivers(lines, timestampNs)
+            // The local overlay is the primary output; optional receiver failures cannot block it.
             mainHandler.post { if (!closed.get() && captionGeneration.get() == generation) onCaption(lines) }
-            mainHandler.postDelayed({ publishClear(generation) }, captionVisibleDurationMs(translated))
+            runCatching { tvClient?.sendCaptions(lines, timestampNs) }
+                .onFailure { emitStatus("تعذر إرسال الترجمة إلى التلفاز: ${it.message ?: "خطأ في الاتصال"}") }
+            runCatching { PhoneReceiverServer.publishCaptionsToReceivers(lines, timestampNs) }
+                .onFailure { emitStatus("تعذر إرسال الترجمة إلى المتصفح: ${it.message ?: "خطأ في الاتصال"}") }
+            if (clearAfter) mainHandler.postDelayed({ publishClear(generation) }, captionVisibleDurationMs(translated))
         }
     }
 
@@ -455,9 +610,9 @@ class LiveAudioDialogueTranslator(
 
     private fun publishClearLocked(generation: Long) {
         val timestampNs = System.nanoTime()
-        tvClient?.sendCaptions(emptyList(), timestampNs)
-        PhoneReceiverServer.publishCaptionsToReceivers(emptyList(), timestampNs)
         mainHandler.post { if (!closed.get() && captionGeneration.get() == generation) onCaption(emptyList()) }
+        runCatching { tvClient?.sendCaptions(emptyList(), timestampNs) }
+        runCatching { PhoneReceiverServer.publishCaptionsToReceivers(emptyList(), timestampNs) }
     }
 
     private fun emitStatus(message: String) {
@@ -597,5 +752,6 @@ class LiveAudioDialogueTranslator(
         private const val MAX_TRANSLATED_CHARS = 700
         private const val DUPLICATE_WINDOW_MS = 3_000L
         private const val SENTENCE_QUIET_WINDOW_MS = 780L
+        private const val PARTIAL_TRANSLATION_INTERVAL_MS = 1_000L
     }
 }

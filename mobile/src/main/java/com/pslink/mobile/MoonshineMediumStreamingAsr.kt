@@ -19,6 +19,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal class MoonshineMediumStreamingAsr(
     context: Context,
     private val onFinalText: (String) -> Unit,
+    private val onPartialText: (String) -> Unit,
     private val onStatus: (String) -> Unit,
     private val onError: (Throwable) -> Unit
 ) : AutoCloseable {
@@ -46,6 +47,13 @@ internal class MoonshineMediumStreamingAsr(
             val callbackStream = createdStream
             engine.addListener { event ->
                 when (event) {
+                    // PSLINK_MOONSHINE_PARTIAL_TRANSCRIPTS_V1: publish evolving ASR text while speech is still arriving.
+                    is TranscriptEvent.LineTextChanged -> {
+                        if (event.streamHandle == callbackStream && !suppressFinalEvents.get()) {
+                            val partialText = event.line.text?.trim().orEmpty()
+                            if (partialText.isNotEmpty()) runCatching { onPartialText(partialText) }
+                        }
+                    }
                     is TranscriptEvent.LineCompleted -> {
                         if (event.streamHandle == callbackStream && !suppressFinalEvents.get()) {
                             // Keep the recognized words intact: no profanity masking, replacement,

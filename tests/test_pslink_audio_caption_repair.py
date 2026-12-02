@@ -20,22 +20,26 @@ class AudioCaptionUiRepairTests(unittest.TestCase):
         self.assertIn("PSLINK_TRANSLATION_MODE_SHARED_PREFS_FIX_V1", method)
         self.assertIn("اختيار طريقة الترجمة", hub)
 
-    def test_audio_subtitles_wait_for_complete_coalesced_sentences(self):
+    def test_audio_subtitles_coalesce_sentences_and_translate_live_partials(self):
+        # PSLINK_AUDIO_CAPTION_TEST_CONTRACT_V4: the V3 engine translates both
+        # evolving ASR hypotheses and coalesced completed phrases asynchronously.
         translator = read("mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt")
         loop_start = translator.index("while (isWorkerActive(workerId))")
         loop_end = translator.index("// PSLINK_AUDIO_STOP_RACE_FIX_V1", loop_start)
         loop = translator[loop_start:loop_end]
-        self.assertIn("PSLINK_AUDIO_SENTENCE_COALESCER_V2", translator)
+        self.assertIn("PSLINK_AUDIO_SENTENCE_COALESCER_V3", translator)
+        self.assertIn("PSLINK_AUDIO_TRANSLATION_SESSION_V2", translator)
         self.assertIn("pendingUtterance", loop)
         self.assertIn("SENTENCE_QUIET_WINDOW_MS", loop)
         self.assertIn("val segment = recognizedSegments.poll() ?: break", loop)
         self.assertIn("pendingUtterance = mergeSpeechSegments(pendingUtterance, segment.text)", loop)
         self.assertIn("nowElapsedMs - pendingUtteranceAtMs >= SENTENCE_QUIET_WINDOW_MS", loop)
-        self.assertIn("translateAndPublish(sentence", loop)
-        self.assertNotIn("translatePartialAndPublish", loop)
+        self.assertIn("translationSession?.offerFinal(sentence, currentGeneration)", loop)
+        self.assertIn("translationSession?.offerPartial(pendingPartialText, currentGeneration)", loop)
+        self.assertIn("PARTIAL_TRANSLATION_INTERVAL_MS", loop)
+        self.assertIn("recognizedSegments.isEmpty()", loop)
+        self.assertNotIn("translateAndPublish(sentence", loop)
         self.assertNotIn("recognizer.partialResult", loop)
-        self.assertNotIn("recognizer.partialResult", loop)
-        self.assertNotIn("translatePartialAndPublish", loop)
 
     def test_audio_engine_reports_real_pcm_arrival_and_no_pcm_wait_state(self):
         translator = read("mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt")
