@@ -28,11 +28,14 @@ class AudioCaptionUiRepairTests(unittest.TestCase):
         self.assertIn("PSLINK_AUDIO_SENTENCE_COALESCER_V2", translator)
         self.assertIn("pendingUtterance", loop)
         self.assertIn("SENTENCE_QUIET_WINDOW_MS", loop)
-        self.assertIn("mergeSpeechSegments(pendingUtterance, segment)", loop)
+        self.assertIn("val segment = recognizedSegments.poll() ?: break", loop)
+        self.assertIn("pendingUtterance = mergeSpeechSegments(pendingUtterance, segment.text)", loop)
+        self.assertIn("nowElapsedMs - pendingUtteranceAtMs >= SENTENCE_QUIET_WINDOW_MS", loop)
         self.assertIn("translateAndPublish(sentence", loop)
         self.assertNotIn("translatePartialAndPublish", loop)
         self.assertNotIn("recognizer.partialResult", loop)
-        self.assertIn("partial hypotheses are intentionally not translated", loop)
+        self.assertNotIn("recognizer.partialResult", loop)
+        self.assertNotIn("translatePartialAndPublish", loop)
 
     def test_audio_engine_reports_real_pcm_arrival_and_no_pcm_wait_state(self):
         translator = read("mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt")

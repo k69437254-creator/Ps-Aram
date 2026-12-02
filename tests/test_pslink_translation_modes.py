@@ -22,19 +22,21 @@ class TranslationModeContracts(unittest.TestCase):
 
     def test_audio_asr_publishes_only_completed_coalesced_utterances_and_source(self):
         audio = read("mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt")
+        engine = read("mobile/src/main/java/com/pslink/mobile/MoonshineMediumStreamingAsr.kt")
         model = read("mobile/src/main/java/com/pslink/mobile/LiveGameTranslator.kt")
-        # Unstable Vosk partial hypotheses must not be translated or exposed as captions.
+        # Only completed Moonshine line events are admitted to the caption pipeline.
         self.assertNotIn("recognizer.partialResult", audio)
         self.assertNotIn("PARTIAL_TRANSLATION_INTERVAL_MS", audio)
         self.assertIn("PSLINK_AUDIO_SENTENCE_COALESCER_V2", audio)
-        self.assertIn("recognizer.acceptWaveForm", audio)
-        self.assertIn("parseRecognizedText(recognizer.result)", audio)
-        self.assertIn("mergeSpeechSegments(pendingUtterance, segment)", audio)
+        self.assertIn("MoonshineMediumStreamingAsr(", audio)
+        self.assertIn("asr.addPcm16Le(mono16kPcm, TARGET_SAMPLE_RATE)", audio)
+        self.assertIn("is TranscriptEvent.LineCompleted", engine)
+        self.assertIn("event.line.text?.trim().orEmpty()", engine)
+        self.assertIn("mergeSpeechSegments(pendingUtterance, segment.text)", audio)
         self.assertIn("SENTENCE_QUIET_WINDOW_MS", audio)
         self.assertIn("translator.translate(text)", audio)
         self.assertIn("CaptionSource.AUDIO", audio)
         self.assertIn("enum class CaptionSource { OCR, AUDIO }", model)
-        # The old partial-publication state must not leave unresolved Kotlin references.
         self.assertNotIn("partialPublicationLock", audio)
         self.assertNotIn("lastPartialPublishedSequence", audio)
 

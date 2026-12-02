@@ -8,55 +8,46 @@ ROOT = Path(__file__).resolve().parents[1]
 class AudioModelPreloaderContracts(unittest.TestCase):
     def setUp(self):
         self.translator = (ROOT / "mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt").read_text(encoding="utf-8")
+        self.engine = (ROOT / "mobile/src/main/java/com/pslink/mobile/MoonshineMediumStreamingAsr.kt").read_text(encoding="utf-8")
         self.hub = (ROOT / "mobile/src/main/java/com/pslink/mobile/PlatformHubActivity.kt").read_text(encoding="utf-8")
         self.source_gate = (ROOT / "scripts/check-source.sh").read_text(encoding="utf-8")
         self.feature_gate = (ROOT / "scripts/check-pslink-features.sh").read_text(encoding="utf-8")
 
-    def test_preload_checks_both_model_states_before_download(self):
+    def test_preload_checks_moonshine_and_mlkit_model_states(self):
+        self.assertIn("MoonshineMediumStreamingAsr.ensureModelDownloaded(appContext)", self.translator)
         self.assertIn("RemoteModelManager.getInstance().isModelDownloaded(remoteModel)", self.translator)
         self.assertIn("TranslateLanguage.ARABIC", self.translator)
-        self.assertIn("hasRequiredModelFiles(expectedDirectory)", self.translator)
+        self.assertIn("ensureTranslationModel(translator)", self.translator)
 
-    def test_model_download_is_not_locked_to_wifi(self):
+    def test_translation_model_download_is_not_locked_to_wifi(self):
         self.assertNotIn("requireWifi()", self.translator)
         self.assertNotIn("isWifiConnected", self.translator)
         self.assertNotIn("TRANSPORT_WIFI", self.translator)
-        # A shared DownloadConditions instance/helper is valid; do not require
-        # duplicate builder expressions for the preload and runtime paths.
         self.assertNotIn(".requireWifi()", self.translator)
         self.assertIn("DownloadConditions.Builder()", self.translator)
         self.assertIn("downloadModelIfNeeded(", self.translator)
 
-    def test_entire_vosk_model_is_required_before_it_is_reused(self):
-        required = (
-            "am/final.mdl", "conf/mfcc.conf", "conf/model.conf",
-            "graph/Gr.fst", "graph/HCLr.fst", "graph/disambig_tid.int",
-            "graph/phones/word_boundary.int", "ivector/final.dubm",
-            "ivector/final.ie", "ivector/final.mat",
-            "ivector/global_cmvn.stats", "ivector/online_cmvn.conf",
-            "ivector/splice.conf"
-        )
-        check = self.translator.split("private fun hasRequiredModelFiles", 1)[1].split("internal class StreamingMonoResampler", 1)[0]
-        for path in required:
-            with self.subTest(path=path):
-                self.assertIn(path, check)
-        self.assertIn("file.length() > 0L", check)
+    def test_moonshine_model_cache_is_verified_before_engine_start(self):
+        self.assertIn('ModelSpec.stt("en", JNI.MOONSHINE_MODEL_ARCH_MEDIUM_STREAMING, false)', self.engine)
+        self.assertIn("ModelCache.directoryFor(appContext, spec, null)", self.engine)
+        self.assertIn("downloader.ensureModelPresent(", self.engine)
+        self.assertIn("downloader.isModelPresent(modelDirectory, spec)", self.engine)
+        self.assertIn("modelDirectory.walkTopDown()", self.engine)
+        self.assertIn("it.isFile && it.length() <= 0L", self.engine)
 
-    def test_preloader_does_not_keep_a_second_vosk_model_in_memory(self):
+    def test_preloader_downloads_assets_without_loading_a_second_asr_engine(self):
         preload = self.translator.split("fun prepareAssets", 1)[1].split("fun start()", 1)[0]
-        self.assertNotIn("model = Model(modelDirectory.absolutePath)", preload)
-        self.assertIn("val validationModel = Model(modelDirectory.absolutePath)", preload)
-        self.assertIn("validationModel.close()", preload)
-        self.assertIn("hasRequiredModelFiles(expectedDirectory)", preload)
+        self.assertIn("MoonshineMediumStreamingAsr.ensureModelDownloaded(appContext)", preload)
+        self.assertNotIn("Transcriber(", preload)
+        self.assertNotIn("Recognizer(", preload)
+        self.assertIn("RemoteModelManager.getInstance().isModelDownloaded(remoteModel)", preload)
 
-    def test_model_install_is_serialized_and_staged_before_replace(self):
-        self.assertIn("MODEL_INSTALL_LOCK.withLock", self.translator)
-        self.assertIn("MODEL_INSTALL_LOCK = ReentrantLock()", self.translator)
+    def test_translation_download_is_serialized_and_moonshine_uses_asset_cache(self):
         self.assertIn("TRANSLATION_MODEL_LOCK.withLock", self.translator)
         self.assertIn("TRANSLATION_MODEL_LOCK = ReentrantLock()", self.translator)
-        self.assertIn("$MODEL_DIRECTORY.installing", self.translator)
-        self.assertIn("staging.renameTo(target)", self.translator)
-        self.assertIn("finally", self.translator)
+        self.assertIn("AssetDownloader()", self.engine)
+        self.assertIn("ModelCache.directoryFor(appContext, spec, null)", self.engine)
+        self.assertIn("ensureModelPresent(", self.engine)
 
     def test_pcm_queue_overflow_resets_recognizer_generation(self):
         offer = self.translator.split("fun offerPcm", 1)[1].split("fun pause()", 1)[0]
@@ -72,23 +63,30 @@ class AudioModelPreloaderContracts(unittest.TestCase):
         self.assertIn("applyLowPass(mono)", self.translator)
         self.assertIn("RESAMPLER_FILTER_TAPS = 63", self.translator)
 
-    def test_new_session_resets_partial_and_final_text_state(self):
-        start = self.translator.split("private fun runRecognition(workerId: Long)", 1)[1]
-        start = start.split("while (isWorkerActive(workerId))", 1)[0]
-        self.assertIn('lastPartialSubmittedText = ""', start)
-        self.assertIn("lastPartialSubmittedAtMs = 0L", start)
-        self.assertIn('lastFinalText = ""', start)
-        self.assertIn("lastFinalAtMs = 0L", start)
+    def test_new_session_resets_final_text_and_discards_old_pcm_generation(self):
+        self.assertIn('lastFinalText = ""', self.translator)
+        self.assertIn("lastFinalAtMs = 0L", self.translator)
+        generation_reset = self.translator.split(
+            "if (chunk != null && chunk.generation != currentGeneration)", 1
+        )[1].split("if (chunk != null) {", 1)[0]
+        self.assertIn("recognizedSegments.clear()", generation_reset)
+        self.assertIn("resampler.reset()", generation_reset)
+        self.assertIn('pendingUtterance = ""', generation_reset)
+        self.assertIn('lastFinalText = ""', generation_reset)
+        self.assertIn("lastFinalAtMs = 0L", generation_reset)
+        self.assertIn("asr.resetStream()", generation_reset)
 
-    def test_vosk_download_reports_progress_and_verifies_hash(self):
-        self.assertIn('emitStatus("تنزيل نموذج Vosk: $percent%")', self.translator)
-        self.assertIn('MessageDigest.getInstance("SHA-256")', self.translator)
-        self.assertIn("hash != MODEL_SHA256", self.translator)
+    def test_moonshine_download_reports_progress_and_rejects_invalid_cache(self):
+        self.assertIn('reportStatus("تنزيل Moonshine Medium:', self.engine)
+        self.assertIn("downloader.isModelPresent(modelDirectory, spec)", self.engine)
+        self.assertIn("if (emptyFile != null)", self.engine)
+        self.assertIn("ملفات نموذج Moonshine Medium غير مكتملة", self.engine)
+        self.assertIn("ملف نموذج Moonshine فارغ", self.engine)
 
     def test_mlkit_download_has_explicit_stage_and_completion(self):
-        self.assertIn("جارٍ تنزيل نموذج ترجمة ML Kit", self.translator)
+        self.assertIn("جارٍ تنزيل نموذج الترجمة العربية", self.translator)
         self.assertIn("downloadModelIfNeeded", self.translator)
-        self.assertIn("اكتمل تجهيز محركي الترجمة الصوتية", self.translator)
+        self.assertIn("اكتمل تجهيز Moonshine Medium والترجمة العربية", self.translator)
 
     def test_launcher_starts_preparation_and_home_displays_status(self):
         self.assertIn("startAudioModelPreparation()", self.hub)
@@ -105,6 +103,7 @@ class AudioModelPreloaderContracts(unittest.TestCase):
         self.assertIn("test_pslink_audio_model_preloader_contract.py", self.source_gate)
         self.assertIn("fun prepareAssets", self.feature_gate)
         self.assertIn("startAudioModelPreparation()", self.feature_gate)
+        self.assertIn("MoonshineMediumStreamingAsr", self.feature_gate)
 
 
 if __name__ == "__main__":

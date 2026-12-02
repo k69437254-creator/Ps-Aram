@@ -19,7 +19,8 @@ class CinematicAudioCaptionContracts(unittest.TestCase):
         self.assertIn("queue.poll(120, TimeUnit.MILLISECONDS)", loop)
         self.assertIn("pendingUtterance", loop)
         self.assertIn("SENTENCE_QUIET_WINDOW_MS", loop)
-        self.assertIn("mergeSpeechSegments(pendingUtterance, segment)", loop)
+        self.assertIn("val segment = recognizedSegments.poll() ?: break", loop)
+        self.assertIn("pendingUtterance = mergeSpeechSegments(pendingUtterance, segment.text)", loop)
         self.assertIn("translateAndPublish(sentence", loop)
         self.assertNotIn("translatePartialAndPublish", translator)
         self.assertNotIn("parsePartialText", translator)
@@ -28,7 +29,7 @@ class CinematicAudioCaptionContracts(unittest.TestCase):
     def test_segment_merger_removes_overlapping_boundary_words(self):
         translator = source("mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt")
         start = translator.index("private fun mergeSpeechSegments")
-        end = translator.index("private fun parseRecognizedText", start)
+        end = translator.index("// PSLINK_AUDIO_STOP_RACE_FIX_V1", start)
         method = translator[start:end]
         self.assertIn("takeLast(overlap)", method)
         self.assertIn("rightKeys.take(overlap)", method)

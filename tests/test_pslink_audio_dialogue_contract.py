@@ -16,34 +16,55 @@ class AudioDialogueContracts(unittest.TestCase):
         self.assertIn("import com.google.mlkit.common.model.DownloadConditions", translator)
         self.assertNotIn("import com.google.mlkit.nl.translate.DownloadConditions", translator)
 
-    def test_vosk_and_jna_are_android_aars(self):
+    def test_moonshine_is_pinned_and_vosk_runtime_is_removed(self):
         gradle = self.read("mobile/build.gradle.kts")
-        self.assertIn('implementation("com.alphacephei:vosk-android:0.3.75@aar")', gradle)
-        self.assertIn('implementation("net.java.dev.jna:jna:5.18.1@aar")', gradle)
+        self.assertIn('implementation("ai.moonshine:moonshine-voice:0.1.6")', gradle)
+        self.assertNotIn("vosk-android", gradle.lower())
+        self.assertNotIn("net.java.dev.jna", gradle.lower())
+
+        main_sources = "\n".join(
+            path.read_text(encoding="utf-8")
+            for path in (ROOT / "mobile/src/main").rglob("*.kt")
+        )
+        self.assertNotIn("org.vosk", main_sources)
+        self.assertNotIn("com.sun.jna", main_sources)
+        self.assertIn("MoonshineMediumStreamingAsr", main_sources)
 
     def test_audio_input_is_chiaki_pcm_not_microphone(self):
         translator = self.read("mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt")
+        engine = self.read("mobile/src/main/java/com/pslink/mobile/MoonshineMediumStreamingAsr.kt")
         self.assertIn("fun offerPcm(data: ByteArray, sampleRate: Int, channels: Int, ptsNs: Long)", translator)
         self.assertIn("ArrayBlockingQueue<PcmChunk>(40)", translator)
-        self.assertIn("Recognizer(model, TARGET_SAMPLE_RATE.toFloat())", translator)
-        self.assertIn("acceptWaveForm(mono16k, mono16k.size)", translator)
+        self.assertIn("MoonshineMediumStreamingAsr(", translator)
+        self.assertIn("onFinalText = { recognizedText ->", translator)
+        self.assertIn("asr.addPcm16Le(mono16kPcm, TARGET_SAMPLE_RATE)", translator)
+        self.assertIn("transcriber?.addAudioToStream(streamHandle, samples, sampleRate)", engine)
         self.assertIn("catch (error: LinkageError)", translator)
-        self.assertNotIn("AudioRecord", translator)
-        self.assertNotIn("MediaRecorder.AudioSource", translator)
+        self.assertNotIn("AudioRecord", translator + engine)
+        self.assertNotIn("MediaRecorder.AudioSource", translator + engine)
+        self.assertNotIn("acceptWaveForm(", translator + engine)
 
-    def test_pcm_is_downmixed_and_resampled_to_vosk_rate(self):
+    def test_pcm_is_downmixed_and_resampled_to_moonshine_rate(self):
         translator = self.read("mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt")
+        engine = self.read("mobile/src/main/java/com/pslink/mobile/MoonshineMediumStreamingAsr.kt")
         self.assertIn("class StreamingMonoResampler", translator)
         self.assertIn("TARGET_SAMPLE_RATE = 16_000", translator)
         self.assertIn("var sum = 0", translator)
         self.assertIn("private const val MAX_PCM_CHUNK_BYTES = 256 * 1024", translator)
+        self.assertIn("FloatArray(pcm.size / 2)", engine)
+        self.assertIn("signedSample / 32768.0f", engine)
+        self.assertIn("applyLowPass(mono)", translator)
 
-    def test_download_is_hash_checked_and_zip_paths_are_bounded(self):
-        translator = self.read("mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt")
-        self.assertIn("MessageDigest.getInstance(\"SHA-256\")", translator)
-        self.assertIn("MODEL_SHA256", translator)
-        self.assertIn("canonical.path.startsWith(root.path + File.separator)", translator)
-        self.assertIn("MAX_UNCOMPRESSED_BYTES", translator)
+    def test_moonshine_model_download_uses_official_asset_cache(self):
+        engine = self.read("mobile/src/main/java/com/pslink/mobile/MoonshineMediumStreamingAsr.kt")
+        self.assertIn('ModelSpec.stt("en", JNI.MOONSHINE_MODEL_ARCH_MEDIUM_STREAMING, false)', engine)
+        self.assertIn("ModelCache.directoryFor(appContext, spec, null)", engine)
+        self.assertIn("val downloader = AssetDownloader()", engine)
+        self.assertIn("downloader.ensureModelPresent(", engine)
+        self.assertIn("downloader.isModelPresent(modelDirectory, spec)", engine)
+        self.assertIn("modelDirectory.walkTopDown()", engine)
+        self.assertIn("it.isFile && it.length() <= 0L", engine)
+        self.assertNotIn("requireWifi()", engine)
 
     def test_translated_captions_reach_phone_tv_and_browser_receivers(self):
         translator = self.read("mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt")
@@ -51,15 +72,18 @@ class AudioDialogueContracts(unittest.TestCase):
         self.assertIn("PhoneReceiverServer.publishCaptionsToReceivers(lines, timestampNs)", translator)
         self.assertIn("onCaption(lines)", translator)
 
-    def test_hardened_asr_model_and_resampler_contracts_are_present(self):
+    def test_hardened_moonshine_stream_and_resampler_contracts_are_present(self):
         translator = self.read("mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt")
+        engine = self.read("mobile/src/main/java/com/pslink/mobile/MoonshineMediumStreamingAsr.kt")
         self.assertIn("PSLINK_AUDIO_ASR_HARDENING_V2", translator)
-        self.assertIn("MODEL_INSTALL_LOCK.withLock", translator)
-        self.assertIn("graph/HCLr.fst", translator)
-        self.assertIn("applyLowPass(mono)", translator)
         self.assertIn("PSLINK_AUDIO_QUEUE_OVERFLOW_RESYNC_V1", translator)
-        self.assertIn("validationModel.close()", translator)
-        self.assertNotIn("requireWifi()", translator)
+        self.assertIn("translationEpoch.incrementAndGet()", translator)
+        self.assertIn("asr.resetStream()", translator)
+        self.assertIn("suppressFinalEvents", engine)
+        self.assertIn("engine.stopStream(streamHandle)", engine)
+        self.assertIn("engine.freeStream(handle)", engine)
+        self.assertIn("engine.close()", engine)
+        self.assertIn("applyLowPass(mono)", translator)
 
     def test_bootstrap_overlay_installs_audio_pipeline_after_chiaki(self):
         overlay = self.read("scripts/prepare_pslink_audio_dialogue.py")
