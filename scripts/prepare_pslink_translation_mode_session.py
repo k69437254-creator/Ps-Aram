@@ -42,6 +42,11 @@ def replace_once(source: str, old: str, new: str, label: str) -> str:
 def selector_code(indent: str) -> str:
     i = indent
     return (
+        f'{i}// PSLINK_GAMEPLAY_TOOLBAR_VISIBILITY_FIX_V1\n'
+        f'{i}binding.psLinkToolsScroll.visibility = android.view.View.VISIBLE\n'
+        f'{i}binding.psLinkToolsScroll.bringToFront()\n'
+        f'{i}binding.psLinkToolsBar.visibility = android.view.View.VISIBLE\n'
+        f'{i}binding.psLinkToolsBar.bringToFront()\n'
         f'{i}val psLinkSavedTranslationMode = livePrefs.getString("translation_mode", "ocr").orEmpty()\n'
         f'{i}binding.psLinkTranslationModeButton.text = if (psLinkSavedTranslationMode == "audio") "الوضع: صوت" else "الوضع: OCR"\n'
         f'{i}binding.psLinkTranslationModeButton.setOnClickListener {{\n'
@@ -174,6 +179,19 @@ def patch_stream_activity(source: str) -> str:
         setup_end = setup_match.end() + next_method.start()
         setup = source[setup_match.start():setup_end]
         cleaned = _remove_old_bootstrap(setup)
+        if "binding.psLinkToolsBar.visibility = android.view.View.VISIBLE" not in cleaned:
+            header = re.search(r"(?m)^(?P<i>[ \t]*)private fun setupPsLinkFeatures\(\)\s*\{\n", cleaned)
+            if not header:
+                fail("Cannot expose the gameplay toolbar in an existing setupPsLinkFeatures()")
+            indent = header.group("i") + "\t"
+            visible = (
+                indent + "// PSLINK_GAMEPLAY_TOOLBAR_VISIBILITY_FIX_V1\n" +
+                indent + "binding.psLinkToolsScroll.visibility = android.view.View.VISIBLE\n" +
+                indent + "binding.psLinkToolsScroll.bringToFront()\n" +
+                indent + "binding.psLinkToolsBar.visibility = android.view.View.VISIBLE\n" +
+                indent + "binding.psLinkToolsBar.bringToFront()\n"
+            )
+            cleaned = cleaned[:header.end()] + visible + cleaned[header.end():]
         return source[:setup_match.start()] + cleaned + source[setup_end:]
 
     for token in (AUDIO_MARKER, "psLinkAudioDialogueTranslator = LiveAudioDialogueTranslator(",

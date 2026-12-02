@@ -73,7 +73,7 @@ patch(stream, "\tprivate lateinit var binding: ActivityStreamBinding\n", '''	pri
 			try {
 				ContextCompat.startForegroundService(this, service)
 				psLinkRecordingActive = true
-				binding.psLinkToolsBar.isGone = true
+				binding.psLinkToolsBar.isGone = false
 				binding.psLinkRecordButton.text = "إيقاف التسجيل"
 			} catch(error: Exception) {
 				psLinkRecordingActive = false
@@ -202,12 +202,22 @@ patch(stream, "\tprivate fun stateChanged(state: StreamState)\n", stream_methods
 # Add controls as an overlay on top of the streamed SurfaceView.
 layout = UP / "res/layout/activity_stream.xml"
 stream_tools_xml = '''
+    <!-- PSLINK_SCROLLABLE_GAMEPLAY_TOOLBAR_V1 -->
+    <HorizontalScrollView
+        android:id="@+id/psLinkToolsScroll"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|center_horizontal"
+        android:layout_marginTop="8dp"
+        android:fillViewport="false"
+        android:scrollbars="none"
+        android:overScrollMode="never"
+        android:clipToPadding="false"
+        android:elevation="24dp">
     <LinearLayout
         android:id="@+id/psLinkToolsBar"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_gravity="top|center_horizontal"
-        android:layout_marginTop="8dp"
         android:background="#CC08111F"
         android:elevation="24dp"
         android:gravity="center"
@@ -250,6 +260,7 @@ stream_tools_xml = '''
             android:textSize="10sp"
             app:cornerRadius="10dp" />
     </LinearLayout>
+    </HorizontalScrollView>
     <com.pslink.mobile.LiveCaptionOverlayView
         android:id="@+id/psLinkCaptionOverlay"
         android:layout_width="match_parent"

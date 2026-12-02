@@ -8,6 +8,7 @@ python3 -m py_compile scripts/prepare_upstream.py scripts/validate_package.py sc
 # PSLINK_REMAINING_REPAIRS_V3: tests for Chiaki PCM -> AAC -> HLS routing and PTS ordering
 python3 tests/test_hls_audio_repair_contracts.py
 python3 tests/test_pslink_audio_dialogue_contract.py
+python3 tests/test_pslink_audio_caption_repair.py
 python3 tests/test_pslink_translation_mode_session_contract.py
 python3 tests/test_pslink_gameplay_translation_mode_ci_gate.py
 python3 tests/test_pslink_audio_model_preloader_contract.py

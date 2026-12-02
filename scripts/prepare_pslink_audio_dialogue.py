@@ -128,9 +128,12 @@ def patch_stream_activity() -> None:
 \t\t\t{ captions -> runOnUiThread {
 \t\t\t\tbinding.psLinkCaptionOverlay.setCaptions(binding.surfaceView, captions)
 \t\t\t\tbinding.psLinkCaptionText.text = if(captions.isEmpty()) "" else "ترجمة الحوار الصوتي الإنجليزي"
+\t\t\t\tbinding.psLinkCaptionText.isGone = true
+\t\t\t\t// PSLINK_AUDIO_STATUS_VISIBILITY_FIX_V1
 \t\t\t} },
 \t\t\t{ status -> runOnUiThread {
 \t\t\t\tbinding.psLinkCaptionText.text = status
+\t\t\t\tbinding.psLinkCaptionText.isGone = false
 \t\t\t\tif(!psLinkAudioDialogueTranslator?.isRunning.orFalse()) binding.psLinkAudioTranslateButton.text = "ترجمة صوتية"
 \t\t\t} })
 \t\tbinding.psLinkAudioTranslateButton.setOnClickListener { togglePsLinkAudioDialogueTranslation() }

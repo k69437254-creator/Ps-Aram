@@ -67,6 +67,11 @@ class LiveAudioDialogueTranslator(
     @Volatile private var lastFinalText = ""
     @Volatile private var lastFinalAtMs = 0L
     private val translationEpoch = AtomicLong(0L)
+    // PSLINK_AUDIO_PARTIAL_CAPTION_PUBLICATION_FIX_V1
+    private val partialSubmissionSequence = AtomicLong(0L)
+    private val firstPcmReported = AtomicBoolean(false)
+    private val partialPublicationLock = Any()
+    @Volatile private var lastPartialPublishedSequence = 0L
     private var lastPartialSubmittedText = ""
     private var lastPartialSubmittedAtMs = 0L
 
@@ -165,6 +170,8 @@ class LiveAudioDialogueTranslator(
     fun start() {
         if (closed.get() || !running.compareAndSet(false, true)) return
         queue.clear()
+        firstPcmReported.set(false)
+        synchronized(partialPublicationLock) { lastPartialPublishedSequence = 0L }
         accepting.set(true)
         val workerId = workerIds.incrementAndGet()
         activeWorkerId.set(workerId)
@@ -177,9 +184,12 @@ class LiveAudioDialogueTranslator(
         if (ptsNs <= 0L || sampleRate !in 8_000..96_000 || channels !in 1..2) return
         if (data.size > MAX_PCM_CHUNK_BYTES || data.size % (channels * 2) != 0) return
         val chunk = PcmChunk(data.copyOf(), sampleRate, channels, streamGeneration.get())
-        if (!queue.offer(chunk)) {
+        val queued = if (queue.offer(chunk)) true else {
             queue.poll()
             queue.offer(chunk)
+        }
+        if (queued && firstPcmReported.compareAndSet(false, true)) {
+            emitStatus("تم استقبال صوت اللعبة من Chiaki؛ يجري تحليل الحوار…")
         }
     }
 
@@ -240,7 +250,11 @@ class LiveAudioDialogueTranslator(
                 )
             )
             if (!isWorkerActive(workerId)) return
-            emitStatus("الترجمة الصوتية جاهزة؛ يجري التقاط صوت اللعبة من Chiaki")
+            emitStatus(if (firstPcmReported.get()) {
+                "تم استقبال صوت اللعبة؛ محرك التعرف يعمل على الحوار الإنجليزي"
+            } else {
+                "محرك الترجمة جاهز؛ بانتظار صوت اللعبة المفكوك من Chiaki…"
+            })
 
             while (isWorkerActive(workerId)) {
                 val chunk = queue.poll(250, TimeUnit.MILLISECONDS) ?: continue
@@ -308,14 +322,26 @@ class LiveAudioDialogueTranslator(
         runCatching { JSONObject(json).optString("partial").trim() }.getOrDefault("")
             .take(MAX_UTTERANCE_CHARS)
 
+    // PSLINK_AUDIO_PARTIAL_CAPTION_PUBLICATION_FIX_V1
     private fun translatePartialAndPublish(source: String, translator: Translator, workerId: Long) {
         val text = source.trim().take(MAX_UTTERANCE_CHARS)
         if (text.length < 3) return
-        val epoch = translationEpoch.incrementAndGet()
+        // Do not invalidate an in-flight partial translation every time Vosk revises
+        // its hypothesis. Only a completed utterance, pause or stop advances the epoch.
+        val epoch = translationEpoch.get()
+        val sequence = partialSubmissionSequence.incrementAndGet()
         translator.translate(text)
             .addOnSuccessListener { translated ->
-                if (isWorkerActive(workerId) && translationEpoch.get() == epoch)
-                    publishTranslatedCaption(text, translated)
+                if (isWorkerActive(workerId) && translationEpoch.get() == epoch) {
+                    val shouldPublish = synchronized(partialPublicationLock) {
+                        if (sequence <= lastPartialPublishedSequence) false
+                        else {
+                            lastPartialPublishedSequence = sequence
+                            true
+                        }
+                    }
+                    if (shouldPublish) publishTranslatedCaption(text, translated)
+                }
             }
             .addOnFailureListener { error ->
                 if (isWorkerActive(workerId) && translationEpoch.get() == epoch)

@@ -233,6 +233,10 @@ class PlatformHubActivity : AppCompatActivity() {
         button(root, "\u0641\u062a\u062d \u0645\u0631\u0643\u0632 \u0627\u0644\u062a\u0631\u062c\u0645\u0629 \u0648\u0627\u0644\u0628\u062b", false) {
             startActivity(Intent(this, TranslationActivity::class.java))
         }
+        // PSLINK_HOME_TRANSLATION_MODE_ENTRY_V1
+        button(root, "اختيار طريقة الترجمة (OCR / صوت اللعبة)", false) {
+            showTranslationModeSettings()
+        }
         button(root, "\u062f\u0644\u064a\u0644 \u0627\u0644\u0627\u0633\u062a\u062e\u062f\u0627\u0645", false) {
             showSetupGuide()
         }
@@ -443,7 +447,17 @@ class PlatformHubActivity : AppCompatActivity() {
 
     // PSLINK_TRANSLATION_MODE_SETTINGS_V1
     private fun showTranslationModeSettings() {
-        val prefs = uiPreferences()
+        // PSLINK_TRANSLATION_MODE_SHARED_PREFS_FIX_V1
+        // Match the exact preference file read by Chiaki StreamActivity.
+        val prefs = getSharedPreferences("pslink_live", MODE_PRIVATE)
+        if (!prefs.contains("translation_mode")) {
+            val legacyMode = uiPreferences().getString("translation_mode", null)
+            if (!legacyMode.isNullOrBlank()) {
+                prefs.edit().putString("translation_mode",
+                    if (legacyMode.equals("audio", ignoreCase = true)) "audio" else "ocr"
+                ).apply()
+            }
+        }
         val current = prefs.getString("translation_mode", "ocr").orEmpty()
         val choices = arrayOf(
             "ترجمة النصوص من الشاشة (OCR) — الطريقة القديمة",
