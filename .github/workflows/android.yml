@@ -76,6 +76,9 @@ jobs:
             echo "WARNING: PSLINK_DEBUG_KEYSTORE_BASE64 is not configured; this APK will use this runner's temporary debug key and may not upgrade an APK signed by another runner."
           fi
 
+      - name: Validate PS Link bootstrap generators
+        run: python3 tests/test_pslink_live_caption_bootstrap.py
+
       - name: Fetch pinned Chiaki-NG source and prepare project
         run: bash scripts/bootstrap.sh
 

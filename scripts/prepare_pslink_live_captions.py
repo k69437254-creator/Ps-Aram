@@ -1444,7 +1444,7 @@ def build_changes(root: Path) -> dict[str, str]:
     write(root, rel, patch_translator(read(root, rel)), changes)
 
     rel = "mobile/src/main/java/com/pslink/mobile/LiveCaptionOverlayView.kt"
-    write(root, rel, add_audio_caption_view(phone_caption_view_source(), phone=True), changes)
+    write(root, rel, add_phone_audio_caption(phone_caption_view_source()), changes)
 
     # Mobile -> native Android TV/Google TV/Fire TV receiver path.
     rel = "mobile/src/main/java/com/pslink/mobile/TvSubtitleClient.kt"
@@ -1456,7 +1456,7 @@ def build_changes(root: Path) -> dict[str, str]:
         server = f"{folder}/app/src/main/java/{package.replace('.', '/')}/TvSubtitleServer.kt"
         view = f"{folder}/app/src/main/java/{package.replace('.', '/')}/TvCaptionOverlayView.kt"
         write(root, server, patch_tv_caption_source(patch_protocol_caps(read(root, server), "tv-server"), "tv-server"), changes)
-        write(root, view, add_audio_caption_view(tv_caption_view_source(package), phone=False), changes)
+        write(root, view, add_tv_audio_caption(tv_caption_view_source(package)), changes)
 
     # VIDAA Hisense browser receiver shares receivers/web + receivers/shared.
     for rel in [
