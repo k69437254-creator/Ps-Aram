@@ -243,11 +243,11 @@ class LiveAudioDialogueTranslator(
                         emitStatus("نموذج الترجمة العربية جاهز؛ تستمر ترجمة الحوار الصوتي.")
                         pump()
                     }.onFailure { error ->
-                        emitStatus("تعذر تجهيز نموذج الترجمة العربية: ${error.message ?: \"خطأ غير معروف\"}")
+                        emitStatus("تعذر تجهيز نموذج الترجمة العربية: ${error.message ?: "خطأ غير معروف"}")
                     }
                 }
             } catch (error: java.util.concurrent.RejectedExecutionException) {
-                if (!closed.get()) emitStatus("تعذر بدء تجهيز نموذج الترجمة العربية: ${error.message ?: \"خطأ غير معروف\"}")
+                if (!closed.get()) emitStatus("تعذر بدء تجهيز نموذج الترجمة العربية: ${error.message ?: "خطأ غير معروف"}")
             }
         }
 
