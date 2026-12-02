@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package com.pslink.mobile
 
+// PSLINK_AUDIO_ASR_HARDENING_V2
+
 import android.content.Context
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
 import com.google.android.gms.tasks.Tasks
@@ -31,7 +31,13 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.zip.ZipInputStream
 import kotlin.math.floor
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.PI
 import kotlin.math.roundToInt
+import kotlin.concurrent.withLock
+import java.util.concurrent.locks.ReentrantLock
 
 /**
  * Transcribes decoded Chiaki game PCM (never the microphone) and translates final
@@ -82,7 +88,6 @@ class LiveAudioDialogueTranslator(
         if (closed.get() || running.get() || !preparing.compareAndSet(false, true)) return
         try {
             executor.execute {
-                var model: Model? = null
                 var translator: Translator? = null
                 var failure: Exception? = null
                 try {
@@ -99,11 +104,8 @@ class LiveAudioDialogueTranslator(
                     val translationReady = Tasks.await(
                         RemoteModelManager.getInstance().isModelDownloaded(remoteModel)
                     )
-
                     if (!voskReady || !translationReady) {
-                        if (!isWifiConnected()) {
-                            throw IllegalStateException("بانتظار اتصال Wi-Fi لتنزيل نماذج الترجمة الصوتية")
-                        }
+                        emitStatus("سيتم تنزيل النماذج عبر اتصال الإنترنت المتاح؛ قد يستهلك نموذج Vosk نحو 40 ميغابايت.")
                     }
 
                     val modelDirectory = if (voskReady) {
@@ -112,8 +114,13 @@ class LiveAudioDialogueTranslator(
                     } else {
                         ensureModelDirectory()
                     }
-                    emitStatus("جارٍ التحقق من محرك التعرف الصوتي Vosk…")
-                    model = Model(modelDirectory.absolutePath)
+                    if (!hasRequiredModelFiles(modelDirectory)) {
+                        throw IllegalStateException("ملفات نموذج Vosk غير مكتملة")
+                    }
+                    // PSLINK_ASR_MODEL_RUNTIME_VALIDATION_V1
+                    val validationModel = Model(modelDirectory.absolutePath)
+                    validationModel.close()
+                    emitStatus("اكتمل فحص ملفات وفتح نموذج Vosk.")
 
                     translator = Translation.getClient(
                         TranslatorOptions.Builder()
@@ -125,11 +132,7 @@ class LiveAudioDialogueTranslator(
                         emitStatus("نموذج ترجمة ML Kit موجود مسبقًا؛ لا حاجة لإعادة تنزيله.")
                     } else {
                         emitStatus("جارٍ تنزيل نموذج ترجمة ML Kit الإنجليزية إلى العربية…")
-                        Tasks.await(
-                            translator.downloadModelIfNeeded(
-                                DownloadConditions.Builder().requireWifi().build()
-                            )
-                        )
+                        ensureTranslationModel(translator)
                     }
                     emitStatus("اكتمل تجهيز محركي الترجمة الصوتية. الترجمة الصوتية جاهزة للاستخدام.")
                 } catch (error: LinkageError) {
@@ -141,7 +144,6 @@ class LiveAudioDialogueTranslator(
                     failure = error
                 } finally {
                     runCatching { translator?.close() }
-                    runCatching { model?.close() }
                     preparing.set(false)
                     if (failure != null) {
                         emitStatus("تعذر تجهيز نماذج الترجمة الصوتية: ${failure.message ?: "خطأ غير معروف"}")
@@ -159,13 +161,6 @@ class LiveAudioDialogueTranslator(
         }
     }
 
-    private fun isWifiConnected(): Boolean {
-        val manager = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-            ?: return false
-        val network = manager.activeNetwork ?: return false
-        val capabilities = manager.getNetworkCapabilities(network) ?: return false
-        return capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
-    }
 
     fun start() {
         if (closed.get() || !running.compareAndSet(false, true)) return
@@ -185,8 +180,11 @@ class LiveAudioDialogueTranslator(
         if (data.size > MAX_PCM_CHUNK_BYTES || data.size % (channels * 2) != 0) return
         val chunk = PcmChunk(data.copyOf(), sampleRate, channels, streamGeneration.get())
         val queued = if (queue.offer(chunk)) true else {
-            queue.poll()
-            queue.offer(chunk)
+            // PSLINK_AUDIO_QUEUE_OVERFLOW_RESYNC_V1: never join PCM across a dropped gap.
+            streamGeneration.incrementAndGet()
+            translationEpoch.incrementAndGet()
+            queue.clear()
+            queue.offer(chunk.copy(generation = streamGeneration.get()))
         }
         if (queued && firstPcmReported.compareAndSet(false, true)) {
             emitStatus("تم استقبال صوت اللعبة من Chiaki؛ يجري تحليل الحوار…")
@@ -244,12 +242,13 @@ class LiveAudioDialogueTranslator(
                     .build()
             )
             emitStatus("جارٍ تجهيز الترجمة الإنجليزية إلى العربية…")
-            Tasks.await(
-                translator.downloadModelIfNeeded(
-                    DownloadConditions.Builder().requireWifi().build()
-                )
-            )
+            ensureTranslationModel(translator)
             if (!isWorkerActive(workerId)) return
+            // PSLINK_AUDIO_ASR_SESSION_STATE_RESET_V1
+            lastPartialSubmittedText = ""
+            lastPartialSubmittedAtMs = 0L
+            lastFinalText = ""
+            lastFinalAtMs = 0L
             emitStatus(if (firstPcmReported.get()) {
                 "تم استقبال صوت اللعبة؛ محرك التعرف يعمل على الحوار الإنجليزي"
             } else {
@@ -311,6 +310,13 @@ class LiveAudioDialogueTranslator(
                     emitStatus("الترجمة الصوتية متوقفة")
                 }
             }
+        }
+    }
+
+    // PSLINK_AUDIO_TRANSLATION_MODEL_DOWNLOAD_SERIALIZED_V1
+    private fun ensureTranslationModel(translator: Translator) {
+        TRANSLATION_MODEL_LOCK.withLock {
+            Tasks.await(translator.downloadModelIfNeeded(DownloadConditions.Builder().build()))
         }
     }
 
@@ -410,34 +416,49 @@ class LiveAudioDialogueTranslator(
         mainHandler.post { if (!closed.get()) onStatus(message) }
     }
 
-    private fun ensureModelDirectory(): File {
+    // PSLINK_AUDIO_MODEL_INSTALL_SERIALIZED_ATOMIC_V1
+    private fun ensureModelDirectory(): File = MODEL_INSTALL_LOCK.withLock {
         val parent = File(appContext.noBackupFilesDir, "pslink-models")
         val target = File(parent, MODEL_DIRECTORY)
-        if (hasRequiredModelFiles(target)) return target
+        if (hasRequiredModelFiles(target)) return@withLock target
         if (!parent.exists() && !parent.mkdirs()) throw IllegalStateException("تعذر إنشاء مجلد النموذج")
 
         val archive = File(appContext.cacheDir, "$MODEL_DIRECTORY.zip.part")
         val extracted = File(appContext.cacheDir, "$MODEL_DIRECTORY.extract-${System.currentTimeMillis()}")
-        archive.delete()
-        extracted.deleteRecursively()
-        emitStatus("تنزيل نموذج الصوت الإنجليزي (نحو 40 ميغابايت) لأول مرة…")
-        downloadAndVerifyModel(archive)
-        extractModelSafely(archive, extracted)
-        val unpacked = File(extracted, MODEL_DIRECTORY)
-        if (!hasRequiredModelFiles(unpacked)) {
+        val staging = File(parent, "$MODEL_DIRECTORY.installing")
+        try {
             archive.delete()
             extracted.deleteRecursively()
-            throw IllegalStateException("ملفات نموذج Vosk غير مكتملة")
-        }
+            staging.deleteRecursively()
+            emitStatus("تنزيل نموذج الصوت الإنجليزي (نحو 40 ميغابايت) عبر اتصال الإنترنت المتاح…")
+            downloadAndVerifyModel(archive)
+            extractModelSafely(archive, extracted)
+            val unpacked = File(extracted, MODEL_DIRECTORY)
+            if (!hasRequiredModelFiles(unpacked)) {
+                throw IllegalStateException("ملفات نموذج Vosk غير مكتملة")
+            }
 
-        target.deleteRecursively()
-        if (!unpacked.renameTo(target)) {
-            copyDirectory(unpacked, target)
+            // Build and validate a complete sibling directory before replacing a prior install.
+            if (!unpacked.renameTo(staging)) copyDirectory(unpacked, staging)
+            if (!hasRequiredModelFiles(staging)) {
+                throw IllegalStateException("تعذر تجهيز جميع ملفات نموذج Vosk")
+            }
+            if (target.exists() && !target.deleteRecursively()) {
+                throw IllegalStateException("تعذر إزالة نسخة نموذج Vosk غير المكتملة")
+            }
+            if (!staging.renameTo(target)) {
+                throw IllegalStateException("تعذر تثبيت نموذج Vosk بصورة ذرية")
+            }
+            if (!hasRequiredModelFiles(target)) {
+                target.deleteRecursively()
+                throw IllegalStateException("تعذر التحقق من اكتمال تثبيت نموذج Vosk")
+            }
+            target
+        } finally {
+            archive.delete()
+            extracted.deleteRecursively()
+            staging.deleteRecursively()
         }
-        archive.delete()
-        extracted.deleteRecursively()
-        if (!hasRequiredModelFiles(target)) throw IllegalStateException("تعذر تثبيت نموذج Vosk")
-        return target
     }
 
     private fun downloadAndVerifyModel(destination: File) {
@@ -528,15 +549,38 @@ class LiveAudioDialogueTranslator(
         }
     }
 
-    private fun hasRequiredModelFiles(directory: File): Boolean =
-        File(directory, "am/final.mdl").isFile && File(directory, "conf/model.conf").isFile
+    private fun hasRequiredModelFiles(directory: File): Boolean {
+        val requiredFiles = listOf(
+            "am/final.mdl",
+            "conf/mfcc.conf",
+            "conf/model.conf",
+            "graph/Gr.fst",
+            "graph/HCLr.fst",
+            "graph/disambig_tid.int",
+            "graph/phones/word_boundary.int",
+            "ivector/final.dubm",
+            "ivector/final.ie",
+            "ivector/final.mat",
+            "ivector/global_cmvn.stats",
+            "ivector/online_cmvn.conf",
+            "ivector/splice.conf"
+        )
+        return requiredFiles.all { relative ->
+            val file = File(directory, relative)
+            file.isFile && file.length() > 0L
+        }
+    }
 
-    private class StreamingMonoResampler {
+    // PSLINK_AUDIO_ASR_BANDLIMITED_RESAMPLER_V1
+    internal class StreamingMonoResampler {
         private var inputRate = 0
         private var inputFrames = 0L
         private var nextOutputPosition = 0.0
         private var previousSample = 0.0
         private var hasPrevious = false
+        private var filterCoefficients = doubleArrayOf(1.0)
+        private var filterHistory = doubleArrayOf(0.0)
+        private var filterWriteIndex = 0
 
         fun reset() {
             inputRate = 0
@@ -544,6 +588,9 @@ class LiveAudioDialogueTranslator(
             nextOutputPosition = 0.0
             previousSample = 0.0
             hasPrevious = false
+            filterCoefficients = doubleArrayOf(1.0)
+            filterHistory = doubleArrayOf(0.0)
+            filterWriteIndex = 0
         }
 
         fun convert(pcm: ByteArray, sampleRate: Int, channels: Int): ByteArray {
@@ -551,6 +598,7 @@ class LiveAudioDialogueTranslator(
             if (inputRate != sampleRate) {
                 reset()
                 inputRate = sampleRate
+                configureLowPass(sampleRate)
             }
             val frames = pcm.size / (channels * 2)
             if (frames == 0) return ByteArray(0)
@@ -566,6 +614,8 @@ class LiveAudioDialogueTranslator(
                 mono[frame] = sum.toDouble() / channels
             }
 
+            // Anti-alias before reducing 22.05/24/32/44.1/48/96 kHz to 16 kHz.
+            val filtered = applyLowPass(mono)
             val start = inputFrames.toDouble()
             val end = start + frames
             val step = sampleRate.toDouble() / TARGET_SAMPLE_RATE.toDouble()
@@ -574,14 +624,14 @@ class LiveAudioDialogueTranslator(
             while (position < end) {
                 val relative = position - start
                 val sample = if (relative < 0.0) {
-                    if (!hasPrevious || mono.isEmpty()) break
+                    if (!hasPrevious || filtered.isEmpty()) break
                     val fraction = (relative + 1.0).coerceIn(0.0, 1.0)
-                    previousSample + (mono[0] - previousSample) * fraction
+                    previousSample + (filtered[0] - previousSample) * fraction
                 } else {
                     val left = floor(relative).toInt()
-                    if (left < 0 || left + 1 >= mono.size) break
+                    if (left < 0 || left + 1 >= filtered.size) break
                     val fraction = relative - left
-                    mono[left] + (mono[left + 1] - mono[left]) * fraction
+                    filtered[left] + (filtered[left + 1] - filtered[left]) * fraction
                 }
                 val value = sample.roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
                 output.write(value and 0xff)
@@ -590,13 +640,63 @@ class LiveAudioDialogueTranslator(
             }
             nextOutputPosition = position
             inputFrames += frames
-            previousSample = mono.last()
+            previousSample = filtered.last()
             hasPrevious = true
             return output.toByteArray()
+        }
+
+        private fun configureLowPass(sampleRate: Int) {
+            if (sampleRate <= TARGET_SAMPLE_RATE) {
+                filterCoefficients = doubleArrayOf(1.0)
+                filterHistory = doubleArrayOf(0.0)
+                filterWriteIndex = 0
+                return
+            }
+            val tapCount = RESAMPLER_FILTER_TAPS
+            val cutoffHz = minOf(TARGET_SAMPLE_RATE * 0.45, sampleRate * 0.45)
+            val normalizedCutoff = cutoffHz / sampleRate.toDouble()
+            val coefficients = DoubleArray(tapCount)
+            val center = (tapCount - 1) / 2.0
+            for (index in 0 until tapCount) {
+                val offset = index - center
+                val x = 2.0 * normalizedCutoff * offset
+                val sinc = if (abs(x) < 1e-12) 1.0 else sin(PI * x) / (PI * x)
+                val ideal = 2.0 * normalizedCutoff * sinc
+                val phase = 2.0 * PI * index / (tapCount - 1)
+                val window = 0.42 - 0.5 * cos(phase) + 0.08 * cos(2.0 * phase)
+                coefficients[index] = ideal * window
+            }
+            val total = coefficients.sum()
+            if (total != 0.0) {
+                for (index in coefficients.indices) coefficients[index] /= total
+            }
+            filterCoefficients = coefficients
+            filterHistory = DoubleArray(tapCount)
+            filterWriteIndex = 0
+        }
+
+        private fun applyLowPass(input: DoubleArray): DoubleArray {
+            if (filterCoefficients.size == 1) return input
+            val output = DoubleArray(input.size)
+            for (index in input.indices) {
+                filterHistory[filterWriteIndex] = input[index]
+                var historyIndex = filterWriteIndex
+                var value = 0.0
+                for (tap in filterCoefficients.indices) {
+                    value += filterCoefficients[tap] * filterHistory[historyIndex]
+                    historyIndex = if (historyIndex == 0) filterHistory.lastIndex else historyIndex - 1
+                }
+                output[index] = value
+                filterWriteIndex = (filterWriteIndex + 1) % filterHistory.size
+            }
+            return output
         }
     }
 
     companion object {
+        private val MODEL_INSTALL_LOCK = ReentrantLock()
+        private val TRANSLATION_MODEL_LOCK = ReentrantLock()
+        private const val RESAMPLER_FILTER_TAPS = 63
         private const val TARGET_SAMPLE_RATE = 16_000
         private const val MAX_PCM_CHUNK_BYTES = 256 * 1024
         private const val MAX_UTTERANCE_CHARS = 500

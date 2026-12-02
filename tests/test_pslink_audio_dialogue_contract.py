@@ -51,6 +51,16 @@ class AudioDialogueContracts(unittest.TestCase):
         self.assertIn("PhoneReceiverServer.publishCaptionsToReceivers(lines, timestampNs)", translator)
         self.assertIn("onCaption(lines)", translator)
 
+    def test_hardened_asr_model_and_resampler_contracts_are_present(self):
+        translator = self.read("mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt")
+        self.assertIn("PSLINK_AUDIO_ASR_HARDENING_V2", translator)
+        self.assertIn("MODEL_INSTALL_LOCK.withLock", translator)
+        self.assertIn("graph/HCLr.fst", translator)
+        self.assertIn("applyLowPass(mono)", translator)
+        self.assertIn("PSLINK_AUDIO_QUEUE_OVERFLOW_RESYNC_V1", translator)
+        self.assertIn("validationModel.close()", translator)
+        self.assertNotIn("requireWifi()", translator)
+
     def test_bootstrap_overlay_installs_audio_pipeline_after_chiaki(self):
         overlay = self.read("scripts/prepare_pslink_audio_dialogue.py")
         bootstrap = self.read("scripts/prepare_pslink_upstream.py")
