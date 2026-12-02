@@ -6,6 +6,7 @@ package com.pslink.mobile
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.common.model.RemoteModelManager
@@ -73,15 +74,10 @@ class LiveAudioDialogueTranslator(
     @Volatile private var lastFinalText = ""
     @Volatile private var lastFinalAtMs = 0L
     private val translationEpoch = AtomicLong(0L)
-    // PSLINK_AUDIO_PARTIAL_CAPTION_PUBLICATION_FIX_V1
-    private val partialSubmissionSequence = AtomicLong(0L)
+    // PSLINK_AUDIO_SENTENCE_COALESCER_V2: only completed speech segments are published; evolving ASR hypotheses stay private.
     private val firstPcmReported = AtomicBoolean(false)
-    private val partialPublicationLock = Any()
     // PSLINK_AUDIO_STOP_RACE_FIX_V1: serialize caption publish/clear against stop and stale timers.
     private val captionPublicationLock = Any()
-    @Volatile private var lastPartialPublishedSequence = 0L
-    private var lastPartialSubmittedText = ""
-    private var lastPartialSubmittedAtMs = 0L
 
     val isRunning: Boolean get() = running.get()
 
@@ -168,7 +164,6 @@ class LiveAudioDialogueTranslator(
         if (closed.get() || !running.compareAndSet(false, true)) return
         queue.clear()
         firstPcmReported.set(false)
-        synchronized(partialPublicationLock) { lastPartialPublishedSequence = 0L }
         accepting.set(true)
         val workerId = workerIds.incrementAndGet()
         activeWorkerId.set(workerId)
@@ -257,36 +252,47 @@ class LiveAudioDialogueTranslator(
                 "محرك الترجمة جاهز؛ بانتظار صوت اللعبة المفكوك من Chiaki…"
             })
 
+            var pendingUtterance = ""
+            var pendingUtteranceAtMs = 0L
             while (isWorkerActive(workerId)) {
-                val chunk = queue.poll(250, TimeUnit.MILLISECONDS) ?: continue
-                if (!accepting.get() || chunk.generation != streamGeneration.get()) continue
-                if (chunk.generation != currentGeneration) {
+                val chunk = queue.poll(120, TimeUnit.MILLISECONDS)
+                if (chunk != null && (!accepting.get() || chunk.generation != streamGeneration.get())) continue
+                if (chunk != null && chunk.generation != currentGeneration) {
                     if (currentGeneration >= 0L) recognizer.reset()
                     resampler.reset()
-                    lastPartialSubmittedText = ""
-                    lastPartialSubmittedAtMs = 0L
+                    // Never join speech from different stream generations after a queue overflow/restart.
+                    pendingUtterance = ""
+                    pendingUtteranceAtMs = 0L
                     lastFinalText = ""
                     lastFinalAtMs = 0L
                     currentGeneration = chunk.generation
                 }
-                val mono16k = resampler.convert(chunk.bytes, chunk.sampleRate, chunk.channels)
-                if (mono16k.isNotEmpty()) {
-                    if (recognizer.acceptWaveForm(mono16k, mono16k.size)) {
-                        translationEpoch.incrementAndGet()
-                        lastPartialSubmittedText = ""
-                        lastPartialSubmittedAtMs = 0L
-                        translateAndPublish(parseRecognizedText(recognizer.result), translator, workerId, chunk.generation)
-                    } else {
-                        val partial = parsePartialText(recognizer.partialResult)
-                        val nowMs = System.currentTimeMillis()
-                        if (partial.length >= 3 && partial != lastPartialSubmittedText &&
-                            nowMs - lastPartialSubmittedAtMs >= PARTIAL_TRANSLATION_INTERVAL_MS) {
-                            lastPartialSubmittedText = partial
-                            lastPartialSubmittedAtMs = nowMs
-                            translatePartialAndPublish(partial, translator, workerId)
-                        }
+
+                // Vosk finalizes on acoustic pauses, not necessarily at sentence boundaries.
+                // Coalesce adjacent final segments and translate once the quiet window expires.
+                val nowElapsedMs = SystemClock.elapsedRealtime()
+                if (pendingUtterance.isNotBlank() &&
+                    nowElapsedMs - pendingUtteranceAtMs >= SENTENCE_QUIET_WINDOW_MS) {
+                    val sentence = pendingUtterance.trim()
+                    pendingUtterance = ""
+                    pendingUtteranceAtMs = 0L
+                    if (sentence.length >= 2 && currentGeneration >= 0L) {
+                        translateAndPublish(sentence, translator, workerId, currentGeneration)
                     }
                 }
+                if (chunk == null) continue
+
+                val mono16k = resampler.convert(chunk.bytes, chunk.sampleRate, chunk.channels)
+                if (mono16k.isNotEmpty() && recognizer.acceptWaveForm(mono16k, mono16k.size)) {
+                    translationEpoch.incrementAndGet()
+                    val segment = parseRecognizedText(recognizer.result)
+                    if (segment.isNotBlank()) {
+                        pendingUtterance = mergeSpeechSegments(pendingUtterance, segment)
+                            .take(MAX_UTTERANCE_CHARS)
+                        pendingUtteranceAtMs = SystemClock.elapsedRealtime()
+                    }
+                }
+                // Unstable partial hypotheses are intentionally not translated or shown.
             }
 
             // PSLINK_AUDIO_STOP_RACE_FIX_V1
@@ -326,36 +332,31 @@ class LiveAudioDialogueTranslator(
     private fun isWorkerActive(workerId: Long): Boolean =
         running.get() && activeWorkerId.get() == workerId && !closed.get()
 
-    // PSLINK_AUDIO_PARTIAL_TRANSLATION_V1
-    private fun parsePartialText(json: String): String =
-        runCatching { JSONObject(json).optString("partial").trim() }.getOrDefault("")
-            .take(MAX_UTTERANCE_CHARS)
+    // PSLINK_AUDIO_SENTENCE_COALESCER_V2: merge adjacent Vosk finals without duplicating boundary words.
+    private fun mergeSpeechSegments(current: String, next: String): String {
+        val left = current.trim()
+        val right = next.trim()
+        if (left.isEmpty()) return right
+        if (right.isEmpty()) return left
 
-    // PSLINK_AUDIO_PARTIAL_CAPTION_PUBLICATION_FIX_V1
-    private fun translatePartialAndPublish(source: String, translator: Translator, workerId: Long) {
-        val text = source.trim().take(MAX_UTTERANCE_CHARS)
-        if (text.length < 3) return
-        // Do not invalidate an in-flight partial translation every time Vosk revises
-        // its hypothesis. Only a completed utterance, pause or stop advances the epoch.
-        val epoch = translationEpoch.get()
-        val sequence = partialSubmissionSequence.incrementAndGet()
-        translator.translate(text)
-            .addOnSuccessListener { translated ->
-                if (isWorkerActive(workerId) && translationEpoch.get() == epoch) {
-                    val shouldPublish = synchronized(partialPublicationLock) {
-                        if (sequence <= lastPartialPublishedSequence) false
-                        else {
-                            lastPartialPublishedSequence = sequence
-                            true
-                        }
-                    }
-                    if (shouldPublish) publishTranslatedCaption(text, translated)
-                }
+        fun words(value: String) = value.split(Regex("\\s+")).filter { it.isNotBlank() }
+        fun key(word: String) = word.lowercase().trim { !it.isLetterOrDigit() && it != '\'' }
+
+        val leftWords = words(left)
+        val rightWords = words(right)
+        val leftKeys = leftWords.map(::key)
+        val rightKeys = rightWords.map(::key)
+        if (leftKeys == rightKeys) return left
+        if (leftKeys.size >= rightKeys.size && leftKeys.takeLast(rightKeys.size) == rightKeys) return left
+        if (rightKeys.size >= leftKeys.size && rightKeys.take(leftKeys.size) == leftKeys) return right
+
+        val maxOverlap = minOf(10, leftWords.size, rightWords.size)
+        for (overlap in maxOverlap downTo 1) {
+            if (leftKeys.takeLast(overlap) == rightKeys.take(overlap)) {
+                return (left + " " + rightWords.drop(overlap).joinToString(" ")).trim()
             }
-            .addOnFailureListener { error ->
-                if (isWorkerActive(workerId) && translationEpoch.get() == epoch)
-                    emitStatus("تعذرت ترجمة الحوار مؤقتًا: ${error.message ?: "خطأ في الترجمة"}")
-            }
+        }
+        return "$left $right"
     }
 
     private fun parseRecognizedText(json: String): String =
@@ -377,6 +378,7 @@ class LiveAudioDialogueTranslator(
         lastFinalText = text
         lastFinalAtMs = now
 
+        // PSLINK_NO_PROFANITY_REDACTION_V1: pass recognized English words unchanged; no app-level censor or masking.
         val translated = runCatching { Tasks.await(translator.translate(text)).trim() }
             .getOrElse { error ->
                 if (isWorkerActive(workerId) && accepting.get() &&
@@ -411,8 +413,13 @@ class LiveAudioDialogueTranslator(
             tvClient?.sendCaptions(lines, timestampNs)
             PhoneReceiverServer.publishCaptionsToReceivers(lines, timestampNs)
             mainHandler.post { if (!closed.get() && captionGeneration.get() == generation) onCaption(lines) }
-            mainHandler.postDelayed({ publishClear(generation) }, CAPTION_VISIBLE_MS)
+            mainHandler.postDelayed({ publishClear(generation) }, captionVisibleDurationMs(translated))
         }
+    }
+
+    private fun captionVisibleDurationMs(text: String): Long {
+        val wordCount = text.trim().split(Regex("\\s+")).count { it.isNotBlank() }
+        return (2_100L + wordCount * 330L).coerceIn(2_600L, 7_800L)
     }
 
     private fun clearCaptions() {
@@ -727,8 +734,7 @@ class LiveAudioDialogueTranslator(
         private const val MAX_UTTERANCE_CHARS = 500
         private const val MAX_TRANSLATED_CHARS = 700
         private const val DUPLICATE_WINDOW_MS = 3_000L
-        private const val PARTIAL_TRANSLATION_INTERVAL_MS = 450L
-        private const val CAPTION_VISIBLE_MS = 4_500L
+        private const val SENTENCE_QUIET_WINDOW_MS = 780L
         private const val MAX_ZIP_ENTRIES = 50_000
         private const val MAX_UNCOMPRESSED_BYTES = 120L * 1024L * 1024L
         private const val MODEL_DIRECTORY = "vosk-model-small-en-us-0.15"

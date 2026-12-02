@@ -20,15 +20,19 @@ class AudioCaptionUiRepairTests(unittest.TestCase):
         self.assertIn("PSLINK_TRANSLATION_MODE_SHARED_PREFS_FIX_V1", method)
         self.assertIn("اختيار طريقة الترجمة", hub)
 
-    def test_audio_partial_hypotheses_no_longer_cancel_earlier_translation_tasks(self):
+    def test_audio_subtitles_wait_for_complete_coalesced_sentences(self):
         translator = read("mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt")
-        start = translator.index("private fun translatePartialAndPublish")
-        end = translator.index("\n    private fun parseRecognizedText", start)
-        method = translator[start:end]
-        self.assertIn("partialSubmissionSequence.incrementAndGet()", method)
-        self.assertIn("lastPartialPublishedSequence", method)
-        self.assertNotIn("translationEpoch.incrementAndGet()", method)
-        self.assertIn("PSLINK_AUDIO_PARTIAL_CAPTION_PUBLICATION_FIX_V1", translator)
+        loop_start = translator.index("while (isWorkerActive(workerId))")
+        loop_end = translator.index("// PSLINK_AUDIO_STOP_RACE_FIX_V1", loop_start)
+        loop = translator[loop_start:loop_end]
+        self.assertIn("PSLINK_AUDIO_SENTENCE_COALESCER_V2", translator)
+        self.assertIn("pendingUtterance", loop)
+        self.assertIn("SENTENCE_QUIET_WINDOW_MS", loop)
+        self.assertIn("mergeSpeechSegments(pendingUtterance, segment)", loop)
+        self.assertIn("translateAndPublish(sentence", loop)
+        self.assertNotIn("translatePartialAndPublish", loop)
+        self.assertNotIn("recognizer.partialResult", loop)
+        self.assertIn("partial hypotheses are intentionally not translated", loop)
 
     def test_audio_engine_reports_real_pcm_arrival_and_no_pcm_wait_state(self):
         translator = read("mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt")
@@ -58,7 +62,7 @@ class AudioCaptionUiRepairTests(unittest.TestCase):
         gate = read("scripts/check-source.sh")
         self.assertIn("tests/test_pslink_audio_caption_repair.py", gate)
         feature_gate = read("scripts/check-pslink-features.sh")
-        self.assertIn("partialSubmissionSequence", feature_gate)
+        self.assertIn("PSLINK_AUDIO_SENTENCE_COALESCER_V2", feature_gate)
         self.assertIn("firstPcmReported", feature_gate)
         self.assertIn("PSLINK_AUDIO_STATUS_VISIBILITY_FIX_V1", feature_gate)
 

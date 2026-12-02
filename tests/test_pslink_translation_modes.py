@@ -1,8 +1,14 @@
 #!/usr/bin/env python3
 from pathlib import Path
 import unittest
+
 ROOT = Path(__file__).resolve().parents[1]
-def read(path): return (ROOT / path).read_text(encoding="utf-8")
+
+
+def read(path):
+    return (ROOT / path).read_text(encoding="utf-8")
+
+
 class TranslationModeContracts(unittest.TestCase):
     def test_saved_choice_controls_one_default_engine(self):
         hub = read("mobile/src/main/java/com/pslink/mobile/PlatformHubActivity.kt")
@@ -13,14 +19,25 @@ class TranslationModeContracts(unittest.TestCase):
         self.assertIn('if (psLinkPreferredMode == "audio")', helper)
         self.assertIn("psLinkAudioDialogueTranslator?.start()", helper)
         self.assertIn("startPsLinkLiveTranslation(psLinkSourceLanguage)", helper)
-    def test_audio_asr_publishes_partial_translations_and_source(self):
+
+    def test_audio_asr_publishes_only_completed_coalesced_utterances_and_source(self):
         audio = read("mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt")
         model = read("mobile/src/main/java/com/pslink/mobile/LiveGameTranslator.kt")
-        self.assertIn("recognizer.partialResult", audio)
-        self.assertIn("PARTIAL_TRANSLATION_INTERVAL_MS = 450L", audio)
+        # Unstable Vosk partial hypotheses must not be translated or exposed as captions.
+        self.assertNotIn("recognizer.partialResult", audio)
+        self.assertNotIn("PARTIAL_TRANSLATION_INTERVAL_MS", audio)
+        self.assertIn("PSLINK_AUDIO_SENTENCE_COALESCER_V2", audio)
+        self.assertIn("recognizer.acceptWaveForm", audio)
+        self.assertIn("parseRecognizedText(recognizer.result)", audio)
+        self.assertIn("mergeSpeechSegments(pendingUtterance, segment)", audio)
+        self.assertIn("SENTENCE_QUIET_WINDOW_MS", audio)
         self.assertIn("translator.translate(text)", audio)
         self.assertIn("CaptionSource.AUDIO", audio)
         self.assertIn("enum class CaptionSource { OCR, AUDIO }", model)
+        # The old partial-publication state must not leave unresolved Kotlin references.
+        self.assertNotIn("partialPublicationLock", audio)
+        self.assertNotIn("lastPartialPublishedSequence", audio)
+
     def test_audio_caption_has_no_filled_background_and_is_bottom_aligned(self):
         phone = read("mobile/src/main/java/com/pslink/mobile/LiveCaptionOverlayView.kt")
         tv = read("tv/app/src/main/java/com/pslink/tv/TvCaptionOverlayView.kt")
@@ -28,9 +45,14 @@ class TranslationModeContracts(unittest.TestCase):
         self.assertIn("PSLINK_AUDIO_TEXT_ONLY_CAPTION_V1", phone)
         self.assertIn("PSLINK_AUDIO_TEXT_ONLY_CAPTION_V1", tv)
         self.assertIn("surfaceHeight - bottomInset - fill.height", phone)
-        self.assertIn("height - 42f * density - fill.height", tv)
+        self.assertIn("val bottomInset = max(22f * density, height * 0.045f)", tv)
+        self.assertIn("height - bottomInset - fill.height", tv)
+        # Audio subtitles are drawn as text only; no opaque OCR-style rectangle follows this renderer.
+        audio_draw = tv.split("private fun drawAudioCaption(canvas: Canvas)", 1)[1]
+        self.assertNotIn("canvas.drawRoundRect", audio_draw)
         self.assertIn('audioCaption ? "transparent"', browser)
         self.assertIn('audioCaption ? "0"', browser)
+
     def test_caption_source_survives_receiver_protocol(self):
         client = read("mobile/src/main/java/com/pslink/mobile/TvSubtitleClient.kt")
         phone = read("mobile/src/main/java/com/pslink/mobile/capture/PhoneReceiverServer.kt")
@@ -38,10 +60,14 @@ class TranslationModeContracts(unittest.TestCase):
         self.assertIn('"sourceType", if (line.sourceType', client)
         self.assertIn('"sourceType", if (line.sourceType', phone)
         self.assertIn('item.optString("sourceType") == "audio"', server)
+
     def test_ocr_appearance_is_not_replaced(self):
         phone = read("mobile/src/main/java/com/pslink/mobile/LiveCaptionOverlayView.kt")
         tv = read("tv/app/src/main/java/com/pslink/tv/TvCaptionOverlayView.kt")
         self.assertIn("canvas.drawRoundRect(box", phone)
         self.assertIn("canvas.drawRoundRect(box", tv)
         self.assertIn("CaptionSource.OCR", read("mobile/src/main/java/com/pslink/mobile/LiveGameTranslator.kt"))
-if __name__ == "__main__": unittest.main(verbosity=2)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

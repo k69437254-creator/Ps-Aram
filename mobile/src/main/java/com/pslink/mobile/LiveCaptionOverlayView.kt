@@ -24,21 +24,22 @@ class LiveCaptionOverlayView @JvmOverloads constructor(
 ) : View(context, attrs) {
     private var targetSurface: View? = null
     private var captionLines: List<LiveGameTranslator.CaptionLine> = emptyList()
+    private var captionUpdateGeneration = 0L
     private val density = resources.displayMetrics.density
     private val scaledDensity = resources.displayMetrics.scaledDensity
     private val audioTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        textSize = 25f * scaledDensity
+        typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        textSize = 30f * scaledDensity
         isSubpixelText = true
         setShadowLayer(4f * density, 0f, 2f * density, Color.BLACK)
     }
     private val audioOutlinePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.argb(220, 0, 0, 0)
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        textSize = 25f * scaledDensity
+        typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        textSize = 30f * scaledDensity
         style = Paint.Style.STROKE
-        strokeWidth = 2.4f * density
+        strokeWidth = 2.7f * density
     }
 
     private val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -55,32 +56,62 @@ class LiveCaptionOverlayView @JvmOverloads constructor(
 
     fun setCaptions(surface: View, lines: List<LiveGameTranslator.CaptionLine>) {
         targetSurface = surface
-        captionLines = lines.asSequence()
+        val nextLines = lines.asSequence()
             .filter { it.translated.isNotBlank() }
             .filter { it.left in 0f..1f && it.top in 0f..1f && it.right in 0f..1f && it.bottom in 0f..1f }
             .filter { it.right > it.left && it.bottom > it.top }
             .take(8)
             .toList()
-        if (captionLines.isEmpty()) {
-            if (visibility == VISIBLE) {
+        val generation = ++captionUpdateGeneration
+        val nextIsAudio = nextLines.any { it.sourceType == LiveGameTranslator.CaptionSource.AUDIO }
+        val currentIsAudio = captionLines.any { it.sourceType == LiveGameTranslator.CaptionSource.AUDIO }
+
+        // PSLINK_CINEMATIC_SUBTITLE_FADE_V2: cross-fade audio phrases; no vertical pop or slide.
+        if (nextLines.isEmpty()) {
+            if (visibility == VISIBLE && captionLines.isNotEmpty()) {
                 animate().cancel()
-                animate().alpha(0f).translationY(12f * density).setDuration(180L).withEndAction {
-                    if (captionLines.isEmpty()) visibility = GONE
-                }.start()
+                animate().alpha(0f).setDuration(210L)
+                    .setInterpolator(DecelerateInterpolator()).withEndAction {
+                        if (generation == captionUpdateGeneration) {
+                            captionLines = emptyList()
+                            visibility = GONE
+                            invalidate()
+                        }
+                    }.start()
+            } else {
+                captionLines = emptyList()
+                visibility = GONE
+                invalidate()
             }
             return
         }
-        animate().cancel()
-        if (visibility != VISIBLE) {
-            alpha = 0f
+
+        if (nextIsAudio && currentIsAudio && visibility == VISIBLE && captionLines.isNotEmpty() && alpha > 0.01f) {
+            // Keep the previous audio phrase visible until its fade-out completes, then swap text.
+            animate().cancel()
+            animate().alpha(0f).setDuration(120L)
+                .setInterpolator(DecelerateInterpolator()).withEndAction {
+                    if (generation == captionUpdateGeneration) {
+                        captionLines = nextLines
+                        translationY = 0f
+                        invalidate()
+                        animate().alpha(1f).setDuration(260L)
+                            .setInterpolator(DecelerateInterpolator()).start()
+                    }
+                }.start()
+        } else {
+            animate().cancel()
+            val shouldFadeIn = visibility != VISIBLE || alpha <= 0.01f || nextIsAudio
+            captionLines = nextLines
+            translationY = 0f
             visibility = VISIBLE
+            if (shouldFadeIn) alpha = 0f
+            invalidate()
+            if (shouldFadeIn) {
+                animate().alpha(1f).setDuration(280L)
+                    .setInterpolator(DecelerateInterpolator()).start()
+            }
         }
-        val audioCaption = captionLines.any { it.sourceType == LiveGameTranslator.CaptionSource.AUDIO }
-        translationY = if (audioCaption) 14f * density else 0f
-        animate().alpha(1f).translationY(0f)
-            .setDuration(if (audioCaption) 210L else 90L)
-            .setInterpolator(DecelerateInterpolator()).start()
-        invalidate()
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -154,7 +185,8 @@ class LiveCaptionOverlayView @JvmOverloads constructor(
         canvas.restoreToCount(save)
     }
 
-    // PSLINK_AUDIO_TEXT_ONLY_CAPTION_V1: audio dialogue is text-only, with no backing rectangle.
+    // PSLINK_AUDIO_TEXT_ONLY_CAPTION_V1 + PSLINK_CINEMATIC_SUBTITLE_FADE_V2.
+    // Full sentence wrapping, a readable Arabic typeface, and no max-line ellipsis.
     private fun drawAudioCaption(canvas: Canvas) {
         val surface = targetSurface ?: return
         if (surface.width <= 0 || surface.height <= 0 || width <= 0 || height <= 0) return
@@ -171,29 +203,37 @@ class LiveCaptionOverlayView @JvmOverloads constructor(
             .map { it.translated.trim() }
             .filter { it.isNotEmpty() }
             .joinToString(" ")
-            .take(220)
+            .trim()
         if (spoken.isBlank()) return
-        val contentWidth = (surfaceWidth * 0.92f).toInt().coerceAtLeast(120)
-        val fontSize = min(27f * scaledDensity, max(21f * scaledDensity, surfaceHeight * 0.036f))
-        audioTextPaint.textSize = fontSize
-        audioOutlinePaint.textSize = fontSize
+
+        val contentWidth = (surfaceWidth * 0.94f).toInt().coerceAtLeast(160)
+        var fontSize = min(34f * scaledDensity, max(27f * scaledDensity, surfaceHeight * 0.06f))
+        val minimumFontSize = 18f * scaledDensity
         fun build(paint: TextPaint) = StaticLayout.Builder
             .obtain(spoken, 0, spoken.length, paint, contentWidth)
             .setAlignment(Layout.Alignment.ALIGN_CENTER)
             .setTextDirection(TextDirectionHeuristics.RTL)
             .setIncludePad(false)
-            .setMaxLines(2)
-            .setEllipsize(android.text.TextUtils.TruncateAt.END)
             .setLineSpacing(0f, 1.08f)
             .build()
+
+        audioTextPaint.textSize = fontSize
+        audioOutlinePaint.textSize = fontSize
+        var fill = build(audioTextPaint)
+        while (fill.lineCount > 3 && fontSize > minimumFontSize) {
+            fontSize = max(minimumFontSize, fontSize - scaledDensity)
+            audioTextPaint.textSize = fontSize
+            audioOutlinePaint.textSize = fontSize
+            fill = build(audioTextPaint)
+        }
         val outline = build(audioOutlinePaint)
-        val fill = build(audioTextPaint)
         val left = surfaceLeft + (surfaceWidth - contentWidth) / 2f
-        val bottomInset = 30f * density
-        val top = surfaceTop + surfaceHeight - bottomInset - fill.height
+        val bottomInset = max(18f * density, surfaceHeight * 0.045f)
+        val top = (surfaceTop + surfaceHeight - bottomInset - fill.height)
+            .coerceAtLeast(surfaceTop + 8f * density)
         val save = canvas.save()
         canvas.clipRect(surfaceLeft, surfaceTop, surfaceLeft + surfaceWidth, surfaceTop + surfaceHeight)
-        canvas.translate(left, top.coerceAtLeast(surfaceTop + 8f * density))
+        canvas.translate(left, top)
         outline.draw(canvas)
         fill.draw(canvas)
         canvas.restoreToCount(save)

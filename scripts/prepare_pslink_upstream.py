@@ -203,6 +203,7 @@ patch(stream, "\tprivate fun stateChanged(state: StreamState)\n", stream_methods
 layout = UP / "res/layout/activity_stream.xml"
 stream_tools_xml = '''
     <!-- PSLINK_SCROLLABLE_GAMEPLAY_TOOLBAR_V1 -->
+    <!-- PSLINK_GAMEPLAY_TOOLBAR_GLASS_V2: lower-opacity bar to reduce obstruction of gameplay. -->
     <HorizontalScrollView
         android:id="@+id/psLinkToolsScroll"
         android:layout_width="match_parent"
@@ -218,7 +219,7 @@ stream_tools_xml = '''
         android:id="@+id/psLinkToolsBar"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:background="#CC08111F"
+        android:background="#9908111F"
         android:elevation="24dp"
         android:gravity="center"
         android:orientation="horizontal"
@@ -274,7 +275,7 @@ stream_tools_xml = '''
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|center_horizontal"
         android:layout_marginBottom="18dp"
-        android:background="#CC08111F"
+        android:background="#9908111F"
         android:gravity="center"
         android:paddingHorizontal="12dp"
         android:paddingVertical="6dp"

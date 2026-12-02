@@ -13,6 +13,7 @@ import android.text.TextDirectionHeuristics
 import android.text.TextPaint
 import android.util.AttributeSet
 import android.view.View
+import android.view.animation.DecelerateInterpolator
 import kotlin.math.max
 import kotlin.math.min
 
@@ -22,20 +23,21 @@ class TvCaptionOverlayView @JvmOverloads constructor(
     attrs: AttributeSet? = null
 ) : View(context, attrs) {
     private var lines: List<TvCaptionLine> = emptyList()
+    private var captionUpdateGeneration = 0L
     private val density = resources.displayMetrics.density
     private val audioTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        textSize = 32f * density
+        typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        textSize = 36f * density
         isSubpixelText = true
         setShadowLayer(5f * density, 0f, 2f * density, Color.BLACK)
     }
     private val audioOutlinePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.argb(220, 0, 0, 0)
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        textSize = 32f * density
+        typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        textSize = 36f * density
         style = Paint.Style.STROKE
-        strokeWidth = 2.8f * density
+        strokeWidth = 3f * density
     }
     private val background = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.BLACK
@@ -51,22 +53,58 @@ class TvCaptionOverlayView @JvmOverloads constructor(
     }
 
     fun setCaptions(next: List<TvCaptionLine>) {
-        lines = next.filter { it.text.isNotBlank() && it.left in 0f..1f && it.top in 0f..1f &&
+        val nextLines = next.filter { it.text.isNotBlank() && it.left in 0f..1f && it.top in 0f..1f &&
             it.right in 0f..1f && it.bottom in 0f..1f && it.right > it.left && it.bottom > it.top }.take(8)
-        if (lines.isEmpty()) {
-            animate().cancel()
-            animate().alpha(0f).translationY(12f * density).setDuration(180L).withEndAction {
-                if (lines.isEmpty()) visibility = INVISIBLE
-            }.start()
-        } else {
-            val audio = lines.any { it.sourceType == "audio" }
-            if (visibility != VISIBLE) { alpha = 0f; visibility = VISIBLE }
-            animate().cancel()
-            translationY = if (audio) 14f * density else 0f
-            animate().alpha(1f).translationY(0f)
-                .setDuration(if (audio) 210L else 90L).start()
+        val generation = ++captionUpdateGeneration
+        val nextIsAudio = nextLines.any { it.sourceType == "audio" }
+        val currentIsAudio = lines.any { it.sourceType == "audio" }
+
+        // PSLINK_CINEMATIC_SUBTITLE_FADE_V2: cross-fade audio phrases; no vertical pop or slide.
+        if (nextLines.isEmpty()) {
+            if (visibility == VISIBLE && lines.isNotEmpty()) {
+                animate().cancel()
+                animate().alpha(0f).setDuration(210L)
+                    .setInterpolator(DecelerateInterpolator()).withEndAction {
+                        if (generation == captionUpdateGeneration) {
+                            lines = emptyList()
+                            visibility = INVISIBLE
+                            invalidate()
+                        }
+                    }.start()
+            } else {
+                lines = emptyList()
+                visibility = INVISIBLE
+                invalidate()
+            }
+            return
         }
-        invalidate()
+
+        if (nextIsAudio && currentIsAudio && visibility == VISIBLE && lines.isNotEmpty() && alpha > 0.01f) {
+            // Keep the previous audio phrase visible until its fade-out completes, then swap text.
+            animate().cancel()
+            animate().alpha(0f).setDuration(120L)
+                .setInterpolator(DecelerateInterpolator()).withEndAction {
+                    if (generation == captionUpdateGeneration) {
+                        lines = nextLines
+                        translationY = 0f
+                        invalidate()
+                        animate().alpha(1f).setDuration(260L)
+                            .setInterpolator(DecelerateInterpolator()).start()
+                    }
+                }.start()
+        } else {
+            animate().cancel()
+            val shouldFadeIn = visibility != VISIBLE || alpha <= 0.01f || nextIsAudio
+            lines = nextLines
+            translationY = 0f
+            visibility = VISIBLE
+            if (shouldFadeIn) alpha = 0f
+            invalidate()
+            if (shouldFadeIn) {
+                animate().alpha(1f).setDuration(280L)
+                    .setInterpolator(DecelerateInterpolator()).start()
+            }
+        }
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -126,34 +164,43 @@ class TvCaptionOverlayView @JvmOverloads constructor(
         }
     }
 
-    // PSLINK_AUDIO_TEXT_ONLY_CAPTION_V1: no panel or filled background for speech captions.
+    // PSLINK_AUDIO_TEXT_ONLY_CAPTION_V1 + PSLINK_CINEMATIC_SUBTITLE_FADE_V2.
+    // Full sentence wrapping, high-contrast Arabic lettering, and no max-line ellipsis.
     private fun drawAudioCaption(canvas: Canvas) {
         val spoken = lines.asSequence()
             .filter { it.sourceType == "audio" }
             .map { it.text.trim() }
             .filter { it.isNotEmpty() }
             .joinToString(" ")
-            .take(240)
+            .trim()
         if (spoken.isBlank() || width <= 0 || height <= 0) return
-        val contentWidth = (width * 0.92f).toInt().coerceAtLeast(160)
-        val fontSize = min(35f * density, max(27f * density, height * 0.046f))
-        audioTextPaint.textSize = fontSize
-        audioOutlinePaint.textSize = fontSize
+        val contentWidth = (width * 0.94f).toInt().coerceAtLeast(180)
+        var fontSize = min(40f * density, max(30f * density, height * 0.055f))
+        val minimumFontSize = 23f * density
         fun build(paint: TextPaint) = StaticLayout.Builder
             .obtain(spoken, 0, spoken.length, paint, contentWidth)
             .setAlignment(Layout.Alignment.ALIGN_CENTER)
             .setTextDirection(TextDirectionHeuristics.RTL)
             .setIncludePad(false)
-            .setMaxLines(2)
-            .setEllipsize(android.text.TextUtils.TruncateAt.END)
             .setLineSpacing(0f, 1.10f)
             .build()
+
+        audioTextPaint.textSize = fontSize
+        audioOutlinePaint.textSize = fontSize
+        var fill = build(audioTextPaint)
+        while (fill.lineCount > 3 && fontSize > minimumFontSize) {
+            fontSize = max(minimumFontSize, fontSize - density)
+            audioTextPaint.textSize = fontSize
+            audioOutlinePaint.textSize = fontSize
+            fill = build(audioTextPaint)
+        }
         val outline = build(audioOutlinePaint)
-        val fill = build(audioTextPaint)
         val left = (width - contentWidth) / 2f
-        val top = height - 42f * density - fill.height
+        val bottomInset = max(22f * density, height * 0.045f)
+        val top = (height - bottomInset - fill.height).coerceAtLeast(8f * density)
         canvas.save()
-        canvas.translate(left, top.coerceAtLeast(8f * density))
+        canvas.clipRect(0f, 0f, width.toFloat(), height.toFloat())
+        canvas.translate(left, top)
         outline.draw(canvas)
         fill.draw(canvas)
         canvas.restore()
