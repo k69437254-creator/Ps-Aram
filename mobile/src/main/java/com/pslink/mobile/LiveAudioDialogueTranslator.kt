@@ -15,22 +15,12 @@ import com.google.mlkit.nl.translate.TranslateRemoteModel
 import com.google.mlkit.nl.translate.Translator
 import com.google.mlkit.nl.translate.TranslatorOptions
 import com.pslink.mobile.capture.PhoneReceiverServer
-import org.json.JSONObject
-import org.vosk.Model
-import org.vosk.Recognizer
-import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
-import java.io.File
-import java.io.FileOutputStream
-import java.net.HttpURLConnection
-import java.net.URL
-import java.security.MessageDigest
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
-import java.util.zip.ZipInputStream
 import kotlin.math.floor
 import kotlin.math.abs
 import kotlin.math.cos
@@ -81,7 +71,7 @@ class LiveAudioDialogueTranslator(
 
     val isRunning: Boolean get() = running.get()
 
-    // PSLINK_AUDIO_MODEL_PRELOAD_V1: prepare both offline models before a game session.
+    // PSLINK_AUDIO_MODEL_PRELOAD_V2: download and validate the Moonshine Medium Streaming model.
     fun prepareAssets(onFinished: (Boolean) -> Unit = {}) {
         if (closed.get() || running.get() || !preparing.compareAndSet(false, true)) return
         try {
@@ -89,37 +79,17 @@ class LiveAudioDialogueTranslator(
                 var translator: Translator? = null
                 var failure: Exception? = null
                 try {
-                    emitStatus("جارٍ فحص ملفات محركات الترجمة الصوتية…")
-                    val expectedDirectory = File(
-                        File(appContext.noBackupFilesDir, "pslink-models"),
-                        MODEL_DIRECTORY
-                    )
-                    val voskReady = hasRequiredModelFiles(expectedDirectory)
-                    // English is built into ML Kit; Arabic is the model that must be downloaded.
+                    emitStatus("جارٍ تجهيز محرك Moonshine Medium Streaming…")
+                    MoonshineMediumStreamingAsr.ensureModelDownloaded(appContext) { message ->
+                        emitStatus(message)
+                    }
+
                     val remoteModel = TranslateRemoteModel.Builder(
                         com.google.mlkit.nl.translate.TranslateLanguage.ARABIC
                     ).build()
                     val translationReady = Tasks.await(
                         RemoteModelManager.getInstance().isModelDownloaded(remoteModel)
                     )
-                    if (!voskReady || !translationReady) {
-                        emitStatus("سيتم تنزيل النماذج عبر اتصال الإنترنت المتاح؛ قد يستهلك نموذج Vosk نحو 40 ميغابايت.")
-                    }
-
-                    val modelDirectory = if (voskReady) {
-                        emitStatus("نموذج Vosk موجود مسبقًا؛ لا حاجة لإعادة تنزيله.")
-                        expectedDirectory
-                    } else {
-                        ensureModelDirectory()
-                    }
-                    if (!hasRequiredModelFiles(modelDirectory)) {
-                        throw IllegalStateException("ملفات نموذج Vosk غير مكتملة")
-                    }
-                    // PSLINK_ASR_MODEL_RUNTIME_VALIDATION_V1
-                    val validationModel = Model(modelDirectory.absolutePath)
-                    validationModel.close()
-                    emitStatus("اكتمل فحص ملفات وفتح نموذج Vosk.")
-
                     translator = Translation.getClient(
                         TranslatorOptions.Builder()
                             .setSourceLanguage(com.google.mlkit.nl.translate.TranslateLanguage.ENGLISH)
@@ -127,15 +97,15 @@ class LiveAudioDialogueTranslator(
                             .build()
                     )
                     if (translationReady) {
-                        emitStatus("نموذج ترجمة ML Kit موجود مسبقًا؛ لا حاجة لإعادة تنزيله.")
+                        emitStatus("نموذج ترجمة ML Kit الإنجليزية إلى العربية موجود مسبقاً.")
                     } else {
-                        emitStatus("جارٍ تنزيل نموذج ترجمة ML Kit الإنجليزية إلى العربية…")
+                        emitStatus("جارٍ تنزيل نموذج الترجمة العربية للاستخدام دون إنترنت…")
                         ensureTranslationModel(translator)
                     }
-                    emitStatus("اكتمل تجهيز محركي الترجمة الصوتية. الترجمة الصوتية جاهزة للاستخدام.")
+                    emitStatus("اكتمل تجهيز Moonshine Medium والترجمة العربية.")
                 } catch (error: LinkageError) {
                     failure = IllegalStateException(
-                        "مكتبة Vosk الأصلية غير متاحة لمعمارية هذا الجهاز أو تعذر تحميلها",
+                        "مكتبة Moonshine الأصلية غير متاحة لمعمارية هذا الجهاز أو تعذر تحميلها",
                         error
                     )
                 } catch (error: Exception) {
@@ -144,7 +114,7 @@ class LiveAudioDialogueTranslator(
                     runCatching { translator?.close() }
                     preparing.set(false)
                     if (failure != null) {
-                        emitStatus("تعذر تجهيز نماذج الترجمة الصوتية: ${failure.message ?: "خطأ غير معروف"}")
+                        emitStatus("تعذر تجهيز محركات الترجمة الصوتية: ${failure.message ?: "خطأ غير معروف"}")
                     }
                     val success = failure == null
                     mainHandler.post {
@@ -154,7 +124,7 @@ class LiveAudioDialogueTranslator(
             }
         } catch (error: Exception) {
             preparing.set(false)
-            emitStatus("تعذر بدء تجهيز نماذج الترجمة الصوتية: ${error.message ?: "خطأ غير معروف"}")
+            emitStatus("تعذر بدء تجهيز محركات الترجمة الصوتية: ${error.message ?: "خطأ غير معروف"}")
             onFinished(false)
         }
     }
@@ -218,20 +188,41 @@ class LiveAudioDialogueTranslator(
         executor.shutdownNow()
     }
 
+    private data class RecognizedSegment(val text: String, val generation: Long)
+
     private fun runRecognition(workerId: Long) {
-        var model: Model? = null
-        var recognizer: Recognizer? = null
+        var asr: MoonshineMediumStreamingAsr? = null
         var translator: Translator? = null
         var failure: Exception? = null
         val resampler = StreamingMonoResampler()
+        val recognizedSegments = ArrayBlockingQueue<RecognizedSegment>(40)
         var currentGeneration = -1L
+
         try {
-            emitStatus("جارٍ تجهيز نموذج التعرف الصوتي الإنجليزي…")
-            val modelDirectory = ensureModelDirectory()
+            emitStatus("جارٍ تحميل نموذج Moonshine Medium Streaming…")
             if (!isWorkerActive(workerId)) return
 
-            model = Model(modelDirectory.absolutePath)
-            recognizer = Recognizer(model, TARGET_SAMPLE_RATE.toFloat())
+            asr = MoonshineMediumStreamingAsr(
+                appContext,
+                onFinalText = { recognizedText ->
+                    val rawText = recognizedText.trim()
+                    if (rawText.isNotEmpty() && isWorkerActive(workerId) && accepting.get()) {
+                        val item = RecognizedSegment(rawText, streamGeneration.get())
+                        if (!recognizedSegments.offer(item)) {
+                            recognizedSegments.poll()
+                            recognizedSegments.offer(item)
+                        }
+                    }
+                },
+                onStatus = { message -> emitStatus(message) },
+                onError = { error ->
+                    if (isWorkerActive(workerId)) {
+                        emitStatus("خطأ في تعرف Moonshine على الصوت: ${error.message ?: "خطأ غير معروف"}")
+                    }
+                }
+            )
+            asr.loadAndStart()
+
             translator = Translation.getClient(
                 TranslatorOptions.Builder()
                     .setSourceLanguage(com.google.mlkit.nl.translate.TranslateLanguage.ENGLISH)
@@ -241,26 +232,31 @@ class LiveAudioDialogueTranslator(
             emitStatus("جارٍ تجهيز الترجمة الإنجليزية إلى العربية…")
             ensureTranslationModel(translator)
             if (!isWorkerActive(workerId)) return
-            // PSLINK_AUDIO_ASR_SESSION_STATE_RESET_V1
-            lastPartialSubmittedText = ""
-            lastPartialSubmittedAtMs = 0L
+
             lastFinalText = ""
             lastFinalAtMs = 0L
             emitStatus(if (firstPcmReported.get()) {
-                "تم استقبال صوت اللعبة؛ محرك التعرف يعمل على الحوار الإنجليزي"
+                "تم استقبال صوت اللعبة؛ Moonshine Medium يحلل الحوار الإنجليزي محلياً"
             } else {
-                "محرك الترجمة جاهز؛ بانتظار صوت اللعبة المفكوك من Chiaki…"
+                "Moonshine Medium جاهز؛ بانتظار صوت اللعبة المفكوك من Chiaki…"
             })
 
             var pendingUtterance = ""
             var pendingUtteranceAtMs = 0L
             while (isWorkerActive(workerId)) {
                 val chunk = queue.poll(120, TimeUnit.MILLISECONDS)
-                if (chunk != null && (!accepting.get() || chunk.generation != streamGeneration.get())) continue
+                if (chunk != null && (!accepting.get() || chunk.generation != streamGeneration.get())) {
+                    continue
+                }
+
                 if (chunk != null && chunk.generation != currentGeneration) {
-                    if (currentGeneration >= 0L) recognizer.reset()
+                    if (currentGeneration >= 0L) {
+                        // Reset Moonshine's stream so PCM before and after a dropped/pause gap
+                        // can never be joined into one transcript.
+                        asr.resetStream()
+                    }
+                    recognizedSegments.clear()
                     resampler.reset()
-                    // Never join speech from different stream generations after a queue overflow/restart.
                     pendingUtterance = ""
                     pendingUtteranceAtMs = 0L
                     lastFinalText = ""
@@ -268,8 +264,24 @@ class LiveAudioDialogueTranslator(
                     currentGeneration = chunk.generation
                 }
 
-                // Vosk finalizes on acoustic pauses, not necessarily at sentence boundaries.
-                // Coalesce adjacent final segments and translate once the quiet window expires.
+                if (chunk != null) {
+                    val mono16kPcm = resampler.convert(chunk.bytes, chunk.sampleRate, chunk.channels)
+                    if (mono16kPcm.isNotEmpty()) {
+                        // Moonshine expects normalized mono float PCM. The helper converts the
+                        // resampled signed 16-bit little-endian game audio to [-1.0, 1.0].
+                        asr.addPcm16Le(mono16kPcm, TARGET_SAMPLE_RATE)
+                    }
+                }
+
+                while (true) {
+                    val segment = recognizedSegments.poll() ?: break
+                    if (segment.generation != currentGeneration) continue
+                    translationEpoch.incrementAndGet()
+                    pendingUtterance = mergeSpeechSegments(pendingUtterance, segment.text)
+                        .take(MAX_UTTERANCE_CHARS)
+                    pendingUtteranceAtMs = SystemClock.elapsedRealtime()
+                }
+
                 val nowElapsedMs = SystemClock.elapsedRealtime()
                 if (pendingUtterance.isNotBlank() &&
                     nowElapsedMs - pendingUtteranceAtMs >= SENTENCE_QUIET_WINDOW_MS) {
@@ -280,41 +292,24 @@ class LiveAudioDialogueTranslator(
                         translateAndPublish(sentence, translator, workerId, currentGeneration)
                     }
                 }
-                if (chunk == null) continue
-
-                val mono16k = resampler.convert(chunk.bytes, chunk.sampleRate, chunk.channels)
-                if (mono16k.isNotEmpty() && recognizer.acceptWaveForm(mono16k, mono16k.size)) {
-                    translationEpoch.incrementAndGet()
-                    val segment = parseRecognizedText(recognizer.result)
-                    if (segment.isNotBlank()) {
-                        pendingUtterance = mergeSpeechSegments(pendingUtterance, segment)
-                            .take(MAX_UTTERANCE_CHARS)
-                        pendingUtteranceAtMs = SystemClock.elapsedRealtime()
-                    }
-                }
-                // Unstable partial hypotheses are intentionally not translated or shown.
             }
-
-            // PSLINK_AUDIO_STOP_RACE_FIX_V1
-            // Explicit stop/pause discards unfinished speech; never republish after clearCaptions().
         } catch (interrupted: InterruptedException) {
             Thread.currentThread().interrupt()
         } catch (error: LinkageError) {
             failure = IllegalStateException(
-                "مكتبة Vosk الأصلية غير متاحة لمعمارية هذا الجهاز أو تعذر تحميلها",
+                "مكتبة Moonshine الأصلية غير متاحة لمعمارية هذا الجهاز أو تعذر تحميلها",
                 error
             )
         } catch (error: Exception) {
             failure = error
         } finally {
-            runCatching { recognizer?.close() }
+            accepting.set(false)
+            runCatching { asr?.close() }
             runCatching { translator?.close() }
-            runCatching { model?.close() }
             if (activeWorkerId.get() == workerId) {
-                accepting.set(false)
                 running.set(false)
                 if (failure != null && !closed.get()) {
-                    emitStatus("تعذر تشغيل الترجمة الصوتية: ${failure.message ?: "خطأ في نموذج الصوت"}")
+                    emitStatus("تعذر تشغيل الترجمة الصوتية: ${failure.message ?: "خطأ في محرك الصوت"}")
                 } else if (!closed.get()) {
                     emitStatus("الترجمة الصوتية متوقفة")
                 }
@@ -332,7 +327,7 @@ class LiveAudioDialogueTranslator(
     private fun isWorkerActive(workerId: Long): Boolean =
         running.get() && activeWorkerId.get() == workerId && !closed.get()
 
-    // PSLINK_AUDIO_SENTENCE_COALESCER_V2: merge adjacent Vosk finals without duplicating boundary words.
+    // PSLINK_AUDIO_SENTENCE_COALESCER_V3: merge completed Moonshine lines without duplicate boundary words.
     private fun mergeSpeechSegments(current: String, next: String): String {
         val left = current.trim()
         val right = next.trim()
@@ -358,10 +353,6 @@ class LiveAudioDialogueTranslator(
         }
         return "$left $right"
     }
-
-    private fun parseRecognizedText(json: String): String =
-        runCatching { JSONObject(json).optString("text").trim() }.getOrDefault("")
-            .take(MAX_UTTERANCE_CHARS)
 
     // PSLINK_AUDIO_STOP_RACE_FIX_V1
     private fun translateAndPublish(
@@ -446,161 +437,6 @@ class LiveAudioDialogueTranslator(
     private fun emitStatus(message: String) {
         if (closed.get()) return
         mainHandler.post { if (!closed.get()) onStatus(message) }
-    }
-
-    // PSLINK_AUDIO_MODEL_INSTALL_SERIALIZED_ATOMIC_V1
-    private fun ensureModelDirectory(): File = MODEL_INSTALL_LOCK.withLock {
-        val parent = File(appContext.noBackupFilesDir, "pslink-models")
-        val target = File(parent, MODEL_DIRECTORY)
-        if (hasRequiredModelFiles(target)) return@withLock target
-        if (!parent.exists() && !parent.mkdirs()) throw IllegalStateException("تعذر إنشاء مجلد النموذج")
-
-        val archive = File(appContext.cacheDir, "$MODEL_DIRECTORY.zip.part")
-        val extracted = File(appContext.cacheDir, "$MODEL_DIRECTORY.extract-${System.currentTimeMillis()}")
-        val staging = File(parent, "$MODEL_DIRECTORY.installing")
-        try {
-            archive.delete()
-            extracted.deleteRecursively()
-            staging.deleteRecursively()
-            emitStatus("تنزيل نموذج الصوت الإنجليزي (نحو 40 ميغابايت) عبر اتصال الإنترنت المتاح…")
-            downloadAndVerifyModel(archive)
-            extractModelSafely(archive, extracted)
-            val unpacked = File(extracted, MODEL_DIRECTORY)
-            if (!hasRequiredModelFiles(unpacked)) {
-                throw IllegalStateException("ملفات نموذج Vosk غير مكتملة")
-            }
-
-            // Build and validate a complete sibling directory before replacing a prior install.
-            if (!unpacked.renameTo(staging)) copyDirectory(unpacked, staging)
-            if (!hasRequiredModelFiles(staging)) {
-                throw IllegalStateException("تعذر تجهيز جميع ملفات نموذج Vosk")
-            }
-            if (target.exists() && !target.deleteRecursively()) {
-                throw IllegalStateException("تعذر إزالة نسخة نموذج Vosk غير المكتملة")
-            }
-            if (!staging.renameTo(target)) {
-                throw IllegalStateException("تعذر تثبيت نموذج Vosk بصورة ذرية")
-            }
-            if (!hasRequiredModelFiles(target)) {
-                target.deleteRecursively()
-                throw IllegalStateException("تعذر التحقق من اكتمال تثبيت نموذج Vosk")
-            }
-            target
-        } finally {
-            archive.delete()
-            extracted.deleteRecursively()
-            staging.deleteRecursively()
-        }
-    }
-
-    private fun downloadAndVerifyModel(destination: File) {
-        val connection = (URL(MODEL_URL).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 20_000
-            readTimeout = 30_000
-            instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "PS-Link-Android")
-        }
-        try {
-            connection.connect()
-            if (connection.responseCode !in 200..299) {
-                throw IllegalStateException("فشل تنزيل نموذج Vosk: HTTP ${connection.responseCode}")
-            }
-            val digest = MessageDigest.getInstance("SHA-256")
-            var total = 0L
-            var lastReportedPercent = -5
-            BufferedInputStream(connection.inputStream).use { input ->
-                FileOutputStream(destination).use { output ->
-                    val buffer = ByteArray(32 * 1024)
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        total += count
-                        val percent = ((total * 100L) / MODEL_ARCHIVE_BYTES).toInt().coerceIn(0, 100)
-                        if (percent >= lastReportedPercent + 5) {
-                            lastReportedPercent = (percent / 5) * 5
-                            emitStatus("تنزيل نموذج Vosk: $percent%")
-                        }
-                        if (total > MODEL_ARCHIVE_BYTES) throw IllegalStateException("حجم نموذج Vosk أكبر من المتوقع")
-                        digest.update(buffer, 0, count)
-                        output.write(buffer, 0, count)
-                    }
-                    output.fd.sync()
-                }
-            }
-            val hash = digest.digest().joinToString("") { "%02x".format(it) }
-            if (total != MODEL_ARCHIVE_BYTES || hash != MODEL_SHA256) {
-                destination.delete()
-                throw IllegalStateException("فشل التحقق من سلامة نموذج Vosk (الحجم أو SHA-256)")
-            }
-        } finally {
-            connection.disconnect()
-        }
-    }
-
-    private fun extractModelSafely(archive: File, destination: File) {
-        if (!destination.exists() && !destination.mkdirs()) throw IllegalStateException("تعذر تجهيز فك ضغط النموذج")
-        val root = destination.canonicalFile
-        var extractedBytes = 0L
-        var entryCount = 0
-        ZipInputStream(archive.inputStream().buffered()).use { zip ->
-            while (true) {
-                val entry = zip.nextEntry ?: break
-                entryCount++
-                if (entryCount > MAX_ZIP_ENTRIES) throw IllegalStateException("عدد ملفات نموذج Vosk غير آمن")
-                val output = File(destination, entry.name)
-                val canonical = output.canonicalFile
-                if (!canonical.path.startsWith(root.path + File.separator) && canonical != root) {
-                    throw IllegalStateException("مسار غير آمن داخل نموذج Vosk")
-                }
-                if (entry.isDirectory) {
-                    if (!output.exists() && !output.mkdirs()) throw IllegalStateException("تعذر إنشاء مجلد من النموذج")
-                } else {
-                    output.parentFile?.let { if (!it.exists() && !it.mkdirs()) throw IllegalStateException("تعذر إنشاء مسار النموذج") }
-                    FileOutputStream(output).use { stream ->
-                        val buffer = ByteArray(32 * 1024)
-                        while (true) {
-                            val count = zip.read(buffer)
-                            if (count < 0) break
-                            extractedBytes += count
-                            if (extractedBytes > MAX_UNCOMPRESSED_BYTES) throw IllegalStateException("حجم فك ضغط نموذج Vosk تجاوز الحد الآمن")
-                            stream.write(buffer, 0, count)
-                        }
-                    }
-                }
-                zip.closeEntry()
-            }
-        }
-    }
-
-    private fun copyDirectory(source: File, destination: File) {
-        if (!destination.exists() && !destination.mkdirs()) throw IllegalStateException("تعذر إنشاء مجلد النموذج")
-        source.listFiles()?.forEach { child ->
-            val target = File(destination, child.name)
-            if (child.isDirectory) copyDirectory(child, target) else child.copyTo(target, overwrite = true)
-        }
-    }
-
-    private fun hasRequiredModelFiles(directory: File): Boolean {
-        val requiredFiles = listOf(
-            "am/final.mdl",
-            "conf/mfcc.conf",
-            "conf/model.conf",
-            "graph/Gr.fst",
-            "graph/HCLr.fst",
-            "graph/disambig_tid.int",
-            "graph/phones/word_boundary.int",
-            "ivector/final.dubm",
-            "ivector/final.ie",
-            "ivector/final.mat",
-            "ivector/global_cmvn.stats",
-            "ivector/online_cmvn.conf",
-            "ivector/splice.conf"
-        )
-        return requiredFiles.all { relative ->
-            val file = File(directory, relative)
-            file.isFile && file.length() > 0L
-        }
     }
 
     // PSLINK_AUDIO_ASR_BANDLIMITED_RESAMPLER_V1
@@ -735,11 +571,5 @@ class LiveAudioDialogueTranslator(
         private const val MAX_TRANSLATED_CHARS = 700
         private const val DUPLICATE_WINDOW_MS = 3_000L
         private const val SENTENCE_QUIET_WINDOW_MS = 780L
-        private const val MAX_ZIP_ENTRIES = 50_000
-        private const val MAX_UNCOMPRESSED_BYTES = 120L * 1024L * 1024L
-        private const val MODEL_DIRECTORY = "vosk-model-small-en-us-0.15"
-        private const val MODEL_URL = "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip"
-        private const val MODEL_ARCHIVE_BYTES = 41_205_931L
-        private const val MODEL_SHA256 = "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498"
     }
 }

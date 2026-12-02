@@ -41,7 +41,7 @@ android {
 
     defaultConfig {
         applicationId = "com.pslink.app"
-        minSdk = 24
+        minSdk = 26
         targetSdk = 35
         versionCode = 2
         versionName = "0.2.0"
@@ -293,8 +293,7 @@ dependencies {
     implementation(libs.ktor.server.websockets)
     // PSLINK_ARABIC_OCR_V1 — Tesseract tess-two for Arabic OCR
     implementation("com.rmtheis:tess-two:9.1.0")
-    implementation("net.java.dev.jna:jna:5.18.1@aar")
-    implementation("com.alphacephei:vosk-android:0.3.75@aar")
+    implementation("ai.moonshine:moonshine-voice:0.1.6")
 
     testImplementation("junit:junit:4.13.2")
 }
