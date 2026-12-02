@@ -198,3 +198,23 @@ if [[ -f "$ROOT/third_party/chiaki-ng/android/app/src/main/java/com/metallic/chi
   grep -Fq 'PSLINK_CAPTION_SCOPE_PICKER_V1' "$ROOT/third_party/chiaki-ng/android/app/src/main/java/com/metallic/chiaki/stream/StreamActivity.kt"
 fi
 echo "PS Link live Arabic caption pipeline source checks passed."
+
+# PSLINK_PREMIUM_TOUCH_CONTROLS_CHECKS_V1
+grep -Fq 'PSLINK_TOUCH_LAYOUT_PRESET_MIGRATION_V2' "$ROOT/mobile/src/main/java/com/metallic/chiaki/touchcontrols/ControlLayoutEditor.kt"
+grep -Fq 'PSLINK_PREMIUM_TOUCH_CONTROLS_V1' "$ROOT/scripts/prepare_pslink_gameplay_experience.py"
+python3 "$ROOT/tests/test_pslink_touch_controls_design.py"
+if [[ -f "$ROOT/third_party/chiaki-ng/android/app/src/main/res/layout/fragment_controls.xml" ]]; then
+  CHI_CONTROLS="$ROOT/third_party/chiaki-ng/android/app/src/main/res/layout/fragment_controls.xml"
+  CHI_BUTTONS="$ROOT/third_party/chiaki-ng/android/app/src/main/java/com/metallic/chiaki/touchcontrols/ButtonView.kt"
+  grep -Fq '@drawable/pslink_analog_base' "$CHI_CONTROLS"
+  grep -Fq '@drawable/pslink_face_cross_idle' "$CHI_CONTROLS"
+  grep -Fq '@drawable/pslink_control_chip' "$CHI_CONTROLS"
+  grep -Fq 'PSLINK_BUTTON_VIEW_PRESS_STATE_V1' "$CHI_BUTTONS"
+  for drawable in pslink_analog_base pslink_analog_handle pslink_dpad_surface pslink_touchpad_surface pslink_control_chip pslink_face_cross_idle pslink_face_cross_pressed pslink_face_circle_idle pslink_face_circle_pressed pslink_face_square_idle pslink_face_square_pressed pslink_face_triangle_idle pslink_face_triangle_pressed; do
+    [[ -f "$ROOT/third_party/chiaki-ng/android/app/src/main/res/drawable/$drawable.xml" ]] || {
+      echo "Missing premium touch-control drawable: $drawable" >&2
+      exit 1
+    }
+  done
+fi
+echo "PS Link premium DualSense-style touch controls and layout migration checks passed."

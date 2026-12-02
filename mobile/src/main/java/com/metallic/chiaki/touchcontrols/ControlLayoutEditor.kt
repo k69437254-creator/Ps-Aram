@@ -59,7 +59,19 @@ class ControlLayoutEditor(private val context: Context, private val root: View) 
     private val defaults = mutableMapOf<Int, ConstraintLayout.LayoutParams>()
     private var enabled = false
 
-    init { applySavedFrames() }
+    init { migrateTouchLayoutPreset(); applySavedFrames() }
+
+    // PSLINK_TOUCH_LAYOUT_PRESET_MIGRATION_V2: remove obsolete geometry only; keep button remaps.
+    private fun migrateTouchLayoutPreset() {
+        if (prefs.getInt("layout_preset_version", 0) >= 2) return
+        val edit = prefs.edit()
+        prefs.all.keys.filter { key ->
+            key.startsWith("x_") || key.startsWith("y_") ||
+                key.startsWith("w_") || key.startsWith("h_") ||
+                key.startsWith("alpha_")
+        }.forEach { edit.remove(it) }
+        edit.putInt("layout_preset_version", 2).apply()
+    }
 
     fun setEnabled(value: Boolean) {
         enabled = value
