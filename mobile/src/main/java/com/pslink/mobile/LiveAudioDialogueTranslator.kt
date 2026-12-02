@@ -139,7 +139,16 @@ class LiveAudioDialogueTranslator(
         accepting.set(true)
         val workerId = workerIds.incrementAndGet()
         activeWorkerId.set(workerId)
-        executor.execute { runRecognition(workerId) }
+        // PSLINK_AUDIO_WORKER_START_GUARD_V1: executor shutdown must not leave a phantom running state.
+        try {
+            executor.execute { runRecognition(workerId) }
+        } catch (error: java.util.concurrent.RejectedExecutionException) {
+            if (activeWorkerId.get() == workerId) {
+                accepting.set(false)
+                running.set(false)
+                emitStatus("تعذر بدء محرك الترجمة الصوتية: ${error.message ?: "منفذ المحرك مغلق"}")
+            }
+        }
     }
 
     /** Called directly from Chiaki's decoded-audio callback; this method never blocks. */
@@ -316,10 +325,11 @@ class LiveAudioDialogueTranslator(
         } catch (error: Exception) {
             failure = error
         } finally {
-            accepting.set(false)
             runCatching { asr?.close() }
             runCatching { translator?.close() }
+            // PSLINK_AUDIO_WORKER_OWNED_CLEANUP_V1: an old worker must never disable a newer session.
             if (activeWorkerId.get() == workerId) {
+                accepting.set(false)
                 running.set(false)
                 if (failure != null && !closed.get()) {
                     emitStatus("تعذر تشغيل الترجمة الصوتية: ${failure.message ?: "خطأ في محرك الصوت"}")

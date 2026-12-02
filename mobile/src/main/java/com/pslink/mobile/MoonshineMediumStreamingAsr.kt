@@ -122,6 +122,8 @@ internal class MoonshineMediumStreamingAsr(
     }
 
     companion object {
+        // PSLINK_MOONSHINE_MODEL_DOWNLOAD_SERIALIZATION_V1: Hub preload and gameplay must not write the same model cache concurrently.
+        private val MODEL_DOWNLOAD_LOCK = Any()
         private const val TARGET_SAMPLE_RATE = 16_000
         private const val DEFAULT_UPDATE_INTERVAL_SECONDS = 0.5
         private const val INVALID_STREAM = -1
@@ -133,7 +135,7 @@ internal class MoonshineMediumStreamingAsr(
          * Ensures the official English Medium Streaming model is cached on disk.
          * Downloads are free and do not require an API key; subsequent runs are offline.
          */
-        fun ensureModelDownloaded(context: Context, reportStatus: (String) -> Unit = {}): File {
+        fun ensureModelDownloaded(context: Context, reportStatus: (String) -> Unit = {}): File = synchronized(MODEL_DOWNLOAD_LOCK) {
             val appContext = context.applicationContext
             val spec = mediumEnglishSpec()
             val modelDirectory = ModelCache.directoryFor(appContext, spec, null)
@@ -165,7 +167,7 @@ internal class MoonshineMediumStreamingAsr(
             if (emptyFile != null) {
                 throw IllegalStateException("ملف نموذج Moonshine فارغ: ${emptyFile.name}")
             }
-            return modelDirectory
+            modelDirectory
         }
     }
 }

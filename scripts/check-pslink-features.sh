@@ -113,6 +113,8 @@ need mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt 'asr.
 need mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt 'publishCaptionsToReceivers'
 need scripts/prepare_pslink_audio_dialogue.py 'PSLINK_AUDIO_DIALOGUE_AUTORUN_V1'
 need scripts/prepare_pslink_translation_mode_session.py 'PSLINK_TRANSLATION_MODE_SESSION_HELPER_V1'
+need mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt 'PSLINK_AUDIO_WORKER_OWNED_CLEANUP_V1'
+need mobile/src/main/java/com/pslink/mobile/MoonshineMediumStreamingAsr.kt 'synchronized(MODEL_DOWNLOAD_LOCK)'
 echo "PS Link feature static checks passed. Gradle compilation and live PS5/TV hardware tests are still required."
 
 # PSLINK_COMPLETE_RUNTIME_FIX_V1 — regressions that previously escaped the static checks.
