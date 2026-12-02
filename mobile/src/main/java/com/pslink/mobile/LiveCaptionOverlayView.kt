@@ -17,16 +17,16 @@ import android.view.animation.DecelerateInterpolator
 import kotlin.math.max
 import kotlin.math.min
 
-/** PSLINK_CINEMATIC_CAPTION_V1 + PSLINK_SPATIAL_PHONE_CAPTION_V1 + PSLINK_AUDIO_TEXT_ONLY_CAPTION_V1: mask source glyphs and draw Arabic in the same region. */
+/** PSLINK_CINEMATIC_CAPTION_V1 + PSLINK_SPATIAL_PHONE_CAPTION_V1 + PSLINK_CINEMATIC_SUBTITLE_FADE_V2: mask source glyphs and draw Arabic in the same region. */
 class LiveCaptionOverlayView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
 ) : View(context, attrs) {
     private var targetSurface: View? = null
     private var captionLines: List<LiveGameTranslator.CaptionLine> = emptyList()
-    private var captionUpdateGeneration = 0L
     private val density = resources.displayMetrics.density
     private val scaledDensity = resources.displayMetrics.scaledDensity
+    private var captionUpdateGeneration = 0L
     private val audioTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
         typeface = Typeface.create("sans-serif", Typeface.BOLD)
@@ -66,18 +66,17 @@ class LiveCaptionOverlayView @JvmOverloads constructor(
         val nextIsAudio = nextLines.any { it.sourceType == LiveGameTranslator.CaptionSource.AUDIO }
         val currentIsAudio = captionLines.any { it.sourceType == LiveGameTranslator.CaptionSource.AUDIO }
 
-        // PSLINK_CINEMATIC_SUBTITLE_FADE_V2: cross-fade audio phrases; no vertical pop or slide.
+        // PSLINK_CINEMATIC_SUBTITLE_FADE_V2: phrase cross-fade only; never move captions vertically.
         if (nextLines.isEmpty()) {
             if (visibility == VISIBLE && captionLines.isNotEmpty()) {
                 animate().cancel()
-                animate().alpha(0f).setDuration(210L)
-                    .setInterpolator(DecelerateInterpolator()).withEndAction {
-                        if (generation == captionUpdateGeneration) {
-                            captionLines = emptyList()
-                            visibility = GONE
-                            invalidate()
-                        }
-                    }.start()
+                animate().alpha(0f).setDuration(210L).withEndAction {
+                    if (generation == captionUpdateGeneration) {
+                        captionLines = emptyList()
+                        visibility = GONE
+                        invalidate()
+                    }
+                }.start()
             } else {
                 captionLines = emptyList()
                 visibility = GONE
@@ -87,39 +86,27 @@ class LiveCaptionOverlayView @JvmOverloads constructor(
         }
 
         if (nextIsAudio && currentIsAudio && visibility == VISIBLE && captionLines.isNotEmpty() && alpha > 0.01f) {
-            // Keep the previous audio phrase visible until its fade-out completes, then swap text.
             animate().cancel()
-            animate().alpha(0f).setDuration(120L)
-                .setInterpolator(DecelerateInterpolator()).withEndAction {
-                    if (generation == captionUpdateGeneration) {
-                        captionLines = nextLines
-                        translationY = 0f
-                        invalidate()
-                        animate().alpha(1f).setDuration(260L)
-                            .setInterpolator(DecelerateInterpolator()).start()
-                    }
-                }.start()
+            animate().alpha(0f).setDuration(120L).withEndAction {
+                if (generation == captionUpdateGeneration) {
+                    captionLines = nextLines
+                    invalidate()
+                    animate().alpha(1f).setDuration(260L).start()
+                }
+            }.start()
         } else {
             animate().cancel()
             val shouldFadeIn = visibility != VISIBLE || alpha <= 0.01f || nextIsAudio
             captionLines = nextLines
-            translationY = 0f
             visibility = VISIBLE
             if (shouldFadeIn) alpha = 0f
             invalidate()
-            if (shouldFadeIn) {
-                animate().alpha(1f).setDuration(280L)
-                    .setInterpolator(DecelerateInterpolator()).start()
-            }
+            if (shouldFadeIn) animate().alpha(1f).setDuration(280L).start()
         }
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        if (captionLines.any { it.sourceType == LiveGameTranslator.CaptionSource.AUDIO }) {
-            drawAudioCaption(canvas)
-            return
-        }
         val surface = targetSurface ?: return
         if (captionLines.isEmpty() || surface.width <= 0 || surface.height <= 0 || width <= 0 || height <= 0) return
 
@@ -186,7 +173,7 @@ class LiveCaptionOverlayView @JvmOverloads constructor(
     }
 
     // PSLINK_AUDIO_TEXT_ONLY_CAPTION_V1 + PSLINK_CINEMATIC_SUBTITLE_FADE_V2.
-    // Full sentence wrapping, a readable Arabic typeface, and no max-line ellipsis.
+    // Complete phrases wrap naturally; no panel, line clamp, ellipsis, or input truncation.
     private fun drawAudioCaption(canvas: Canvas) {
         val surface = targetSurface ?: return
         if (surface.width <= 0 || surface.height <= 0 || width <= 0 || height <= 0) return
@@ -208,7 +195,7 @@ class LiveCaptionOverlayView @JvmOverloads constructor(
 
         val contentWidth = (surfaceWidth * 0.94f).toInt().coerceAtLeast(160)
         var fontSize = min(34f * scaledDensity, max(27f * scaledDensity, surfaceHeight * 0.06f))
-        val minimumFontSize = 18f * scaledDensity
+        val minimumFontSize = 16f * scaledDensity
         fun build(paint: TextPaint) = StaticLayout.Builder
             .obtain(spoken, 0, spoken.length, paint, contentWidth)
             .setAlignment(Layout.Alignment.ALIGN_CENTER)

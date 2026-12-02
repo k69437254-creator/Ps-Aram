@@ -1019,34 +1019,81 @@ def add_phone_audio_caption(source: str) -> str:
         source,
         "    private val scaledDensity = resources.displayMetrics.scaledDensity\n",
         "    private val scaledDensity = resources.displayMetrics.scaledDensity\n"
+        "    private var captionUpdateGeneration = 0L\n"
         "    private val audioTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {\n"
         "        color = Color.WHITE\n"
-        "        typeface = Typeface.create(\"sans-serif-medium\", Typeface.NORMAL)\n"
-        "        textSize = 25f * scaledDensity\n"
+        "        typeface = Typeface.create(\"sans-serif\", Typeface.BOLD)\n"
+        "        textSize = 30f * scaledDensity\n"
         "        isSubpixelText = true\n"
         "        setShadowLayer(4f * density, 0f, 2f * density, Color.BLACK)\n"
         "    }\n"
         "    private val audioOutlinePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {\n"
         "        color = Color.argb(220, 0, 0, 0)\n"
-        "        typeface = Typeface.create(\"sans-serif-medium\", Typeface.NORMAL)\n"
-        "        textSize = 25f * scaledDensity\n"
+        "        typeface = Typeface.create(\"sans-serif\", Typeface.BOLD)\n"
+        "        textSize = 30f * scaledDensity\n"
         "        style = Paint.Style.STROKE\n"
-        "        strokeWidth = 2.4f * density\n"
+        "        strokeWidth = 2.7f * density\n"
         "    }\n",
-        "add transparent audio subtitle paint",
+        "add cinematic audio caption state and paint",
     )
-    source = replace_once(
-        source,
-        "        super.onDraw(canvas)\n",
-        "        super.onDraw(canvas)\n"
-        "        if (captionLines.any { it.sourceType == LiveGameTranslator.CaptionSource.AUDIO }) {\n"
-        "            drawAudioCaption(canvas)\n"
-        "            return\n"
-        "        }\n",
-        "route audio away from OCR mask renderer",
-    )
+    set_start = source.index("    fun setCaptions(")
+    set_end = source.index("\n    override fun onDraw", set_start)
+    set_captions = r'''    fun setCaptions(surface: View, lines: List<LiveGameTranslator.CaptionLine>) {
+        targetSurface = surface
+        val nextLines = lines.asSequence()
+            .filter { it.translated.isNotBlank() }
+            .filter { it.left in 0f..1f && it.top in 0f..1f && it.right in 0f..1f && it.bottom in 0f..1f }
+            .filter { it.right > it.left && it.bottom > it.top }
+            .take(8)
+            .toList()
+        val generation = ++captionUpdateGeneration
+        val nextIsAudio = nextLines.any { it.sourceType == LiveGameTranslator.CaptionSource.AUDIO }
+        val currentIsAudio = captionLines.any { it.sourceType == LiveGameTranslator.CaptionSource.AUDIO }
+
+        // PSLINK_CINEMATIC_SUBTITLE_FADE_V2: phrase cross-fade only; never move captions vertically.
+        if (nextLines.isEmpty()) {
+            if (visibility == VISIBLE && captionLines.isNotEmpty()) {
+                animate().cancel()
+                animate().alpha(0f).setDuration(210L).withEndAction {
+                    if (generation == captionUpdateGeneration) {
+                        captionLines = emptyList()
+                        visibility = GONE
+                        invalidate()
+                    }
+                }.start()
+            } else {
+                captionLines = emptyList()
+                visibility = GONE
+                invalidate()
+            }
+            return
+        }
+
+        if (nextIsAudio && currentIsAudio && visibility == VISIBLE && captionLines.isNotEmpty() && alpha > 0.01f) {
+            animate().cancel()
+            animate().alpha(0f).setDuration(120L).withEndAction {
+                if (generation == captionUpdateGeneration) {
+                    captionLines = nextLines
+                    invalidate()
+                    animate().alpha(1f).setDuration(260L).start()
+                }
+            }.start()
+        } else {
+            animate().cancel()
+            val shouldFadeIn = visibility != VISIBLE || alpha <= 0.01f || nextIsAudio
+            captionLines = nextLines
+            visibility = VISIBLE
+            if (shouldFadeIn) alpha = 0f
+            invalidate()
+            if (shouldFadeIn) animate().alpha(1f).setDuration(280L).start()
+        }
+    }
+'''
+    source = source[:set_start] + set_captions + source[set_end:]
+
     helper = r'''
-    // PSLINK_AUDIO_TEXT_ONLY_CAPTION_V1: audio dialogue is text-only, with no backing rectangle.
+    // PSLINK_AUDIO_TEXT_ONLY_CAPTION_V1 + PSLINK_CINEMATIC_SUBTITLE_FADE_V2.
+    // Complete phrases wrap naturally; no panel, line clamp, ellipsis, or input truncation.
     private fun drawAudioCaption(canvas: Canvas) {
         val surface = targetSurface ?: return
         if (surface.width <= 0 || surface.height <= 0 || width <= 0 || height <= 0) return
@@ -1063,29 +1110,37 @@ def add_phone_audio_caption(source: str) -> str:
             .map { it.translated.trim() }
             .filter { it.isNotEmpty() }
             .joinToString(" ")
-            .take(220)
+            .trim()
         if (spoken.isBlank()) return
-        val contentWidth = (surfaceWidth * 0.92f).toInt().coerceAtLeast(120)
-        val fontSize = min(27f * scaledDensity, max(21f * scaledDensity, surfaceHeight * 0.036f))
-        audioTextPaint.textSize = fontSize
-        audioOutlinePaint.textSize = fontSize
+
+        val contentWidth = (surfaceWidth * 0.94f).toInt().coerceAtLeast(160)
+        var fontSize = min(34f * scaledDensity, max(27f * scaledDensity, surfaceHeight * 0.06f))
+        val minimumFontSize = 16f * scaledDensity
         fun build(paint: TextPaint) = StaticLayout.Builder
             .obtain(spoken, 0, spoken.length, paint, contentWidth)
             .setAlignment(Layout.Alignment.ALIGN_CENTER)
             .setTextDirection(TextDirectionHeuristics.RTL)
             .setIncludePad(false)
-            .setMaxLines(2)
-            .setEllipsize(android.text.TextUtils.TruncateAt.END)
             .setLineSpacing(0f, 1.08f)
             .build()
+
+        audioTextPaint.textSize = fontSize
+        audioOutlinePaint.textSize = fontSize
+        var fill = build(audioTextPaint)
+        while (fill.lineCount > 3 && fontSize > minimumFontSize) {
+            fontSize = max(minimumFontSize, fontSize - scaledDensity)
+            audioTextPaint.textSize = fontSize
+            audioOutlinePaint.textSize = fontSize
+            fill = build(audioTextPaint)
+        }
         val outline = build(audioOutlinePaint)
-        val fill = build(audioTextPaint)
         val left = surfaceLeft + (surfaceWidth - contentWidth) / 2f
-        val bottomInset = 30f * density
-        val top = surfaceTop + surfaceHeight - bottomInset - fill.height
+        val bottomInset = max(18f * density, surfaceHeight * 0.045f)
+        val top = (surfaceTop + surfaceHeight - bottomInset - fill.height)
+            .coerceAtLeast(surfaceTop + 8f * density)
         val save = canvas.save()
         canvas.clipRect(surfaceLeft, surfaceTop, surfaceLeft + surfaceWidth, surfaceTop + surfaceHeight)
-        canvas.translate(left, top.coerceAtLeast(surfaceTop + 8f * density))
+        canvas.translate(left, top)
         outline.draw(canvas)
         fill.draw(canvas)
         canvas.restoreToCount(save)
@@ -1093,91 +1148,143 @@ def add_phone_audio_caption(source: str) -> str:
 '''
     end = source.rfind("\n}")
     if end < 0:
-        fail("Could not find end of LiveCaptionOverlayView")
-    source = source[:end] + "\n" + helper + source[end:]
+        fail('Could not find end of phone caption overlay class')
+    source = source[:end] + '\n' + helper + source[end:]
     source = source.replace(
-        "animate().alpha(0f).setDuration(100L)",
-        "animate().alpha(0f).translationY(12f * density).setDuration(180L)",
+        'PSLINK_SPATIAL_PHONE_CAPTION_V1:',
+        'PSLINK_SPATIAL_PHONE_CAPTION_V1 + PSLINK_CINEMATIC_SUBTITLE_FADE_V2:',
         1,
     )
+    return source
+def add_tv_audio_caption(source: str) -> str:
+    # Upgrade already-generated views as well as future bootstrap templates.
+    if AUDIO_MARKER in source:
+        return source.replace(
+            "val bottomInset = max(18f * density, height * 0.045f)",
+            "val bottomInset = max(22f * density, height * 0.045f)",
+        )
     source = replace_once(
         source,
-        "        animate().alpha(1f).setDuration(90L).setInterpolator(DecelerateInterpolator()).start()\n",
-        "        val audioCaption = captionLines.any { it.sourceType == LiveGameTranslator.CaptionSource.AUDIO }\n"
-        "        translationY = if (audioCaption) 14f * density else 0f\n"
-        "        animate().alpha(1f).translationY(0f)\n"
-        "            .setDuration(if (audioCaption) 210L else 90L)\n"
-        "            .setInterpolator(DecelerateInterpolator()).start()\n",
-        "animate incoming spoken captions from the bottom",
+        "    private var lines: List<TvCaptionLine> = emptyList()\n",
+        "    private var lines: List<TvCaptionLine> = emptyList()\n"
+        "    private var captionUpdateGeneration = 0L\n",
+        "add TV caption update generation",
     )
-    return source.replace(
-        "PSLINK_SPATIAL_PHONE_CAPTION_V1:",
-        "PSLINK_SPATIAL_PHONE_CAPTION_V1 + " + AUDIO_MARKER + ":",
-        1,
-    )
-
-def add_tv_audio_caption(source: str) -> str:
-    if AUDIO_MARKER in source:
-        return source
     source = replace_once(
         source,
         "    private val density = resources.displayMetrics.density\n",
         "    private val density = resources.displayMetrics.density\n"
         "    private val audioTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {\n"
         "        color = Color.WHITE\n"
-        "        typeface = Typeface.create(\"sans-serif-medium\", Typeface.NORMAL)\n"
-        "        textSize = 32f * density\n"
+        "        typeface = Typeface.create(\"sans-serif\", Typeface.BOLD)\n"
+        "        textSize = 36f * density\n"
         "        isSubpixelText = true\n"
         "        setShadowLayer(5f * density, 0f, 2f * density, Color.BLACK)\n"
         "    }\n"
         "    private val audioOutlinePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {\n"
         "        color = Color.argb(220, 0, 0, 0)\n"
-        "        typeface = Typeface.create(\"sans-serif-medium\", Typeface.NORMAL)\n"
-        "        textSize = 32f * density\n"
+        "        typeface = Typeface.create(\"sans-serif\", Typeface.BOLD)\n"
+        "        textSize = 36f * density\n"
         "        style = Paint.Style.STROKE\n"
-        "        strokeWidth = 2.8f * density\n"
+        "        strokeWidth = 3f * density\n"
         "    }\n",
-        "add transparent TV audio subtitle paint",
+        "add cinematic TV audio caption paint",
     )
+    set_start = source.index("    fun setCaptions(")
+    set_end = source.index("\n    override fun onDraw", set_start)
+    set_captions = r'''    fun setCaptions(next: List<TvCaptionLine>) {
+        val nextLines = next.filter { it.text.isNotBlank() && it.left in 0f..1f && it.top in 0f..1f &&
+            it.right in 0f..1f && it.bottom in 0f..1f && it.right > it.left && it.bottom > it.top }.take(8)
+        val generation = ++captionUpdateGeneration
+        val nextIsAudio = nextLines.any { it.sourceType == "audio" }
+        val currentIsAudio = lines.any { it.sourceType == "audio" }
+
+        // PSLINK_CINEMATIC_SUBTITLE_FADE_V2: cross-fade phrases without vertical motion.
+        if (nextLines.isEmpty()) {
+            if (visibility == VISIBLE && lines.isNotEmpty()) {
+                animate().cancel()
+                animate().alpha(0f).setDuration(210L).withEndAction {
+                    if (generation == captionUpdateGeneration) {
+                        lines = emptyList()
+                        visibility = INVISIBLE
+                        invalidate()
+                    }
+                }.start()
+            } else {
+                lines = emptyList()
+                visibility = INVISIBLE
+                invalidate()
+            }
+            return
+        }
+
+        if (nextIsAudio && currentIsAudio && visibility == VISIBLE && lines.isNotEmpty() && alpha > 0.01f) {
+            animate().cancel()
+            animate().alpha(0f).setDuration(120L).withEndAction {
+                if (generation == captionUpdateGeneration) {
+                    lines = nextLines
+                    invalidate()
+                    animate().alpha(1f).setDuration(260L).start()
+                }
+            }.start()
+        } else {
+            animate().cancel()
+            val shouldFadeIn = visibility != VISIBLE || alpha <= 0.01f || nextIsAudio
+            lines = nextLines
+            visibility = VISIBLE
+            if (shouldFadeIn) alpha = 0f
+            invalidate()
+            if (shouldFadeIn) animate().alpha(1f).setDuration(280L).start()
+        }
+    }
+'''
+    source = source[:set_start] + set_captions + source[set_end:]
     source = replace_once(
         source,
-        "        super.onDraw(canvas)\n",
-        "        super.onDraw(canvas)\n"
-        "        if (lines.any { it.sourceType == \"audio\" }) {\n"
-        "            drawAudioCaption(canvas)\n"
-        "            return\n"
-        "        }\n",
-        "route TV audio captions to text-only renderer",
+        '        super.onDraw(canvas)\n',
+        '        super.onDraw(canvas)\n'
+        '        if (lines.any { it.sourceType == "audio" }) {\n'
+        '            drawAudioCaption(canvas)\n'
+        '            return\n'
+        '        }\n',
+        'route TV speech captions to transparent renderer',
     )
     helper = r'''
-    // PSLINK_AUDIO_TEXT_ONLY_CAPTION_V1: no panel or filled background for speech captions.
+    // PSLINK_AUDIO_TEXT_ONLY_CAPTION_V1 + PSLINK_CINEMATIC_SUBTITLE_FADE_V2.
+    // Keep the full translated phrase; shrink to a readable three-line target without ellipsis.
     private fun drawAudioCaption(canvas: Canvas) {
         val spoken = lines.asSequence()
             .filter { it.sourceType == "audio" }
             .map { it.text.trim() }
             .filter { it.isNotEmpty() }
             .joinToString(" ")
-            .take(240)
+            .trim()
         if (spoken.isBlank() || width <= 0 || height <= 0) return
-        val contentWidth = (width * 0.92f).toInt().coerceAtLeast(160)
-        val fontSize = min(35f * density, max(27f * density, height * 0.046f))
-        audioTextPaint.textSize = fontSize
-        audioOutlinePaint.textSize = fontSize
+        val contentWidth = (width * 0.94f).toInt().coerceAtLeast(160)
+        var fontSize = min(36f * density, max(27f * density, height * 0.046f))
+        val minimumFontSize = 16f * density
         fun build(paint: TextPaint) = StaticLayout.Builder
             .obtain(spoken, 0, spoken.length, paint, contentWidth)
             .setAlignment(Layout.Alignment.ALIGN_CENTER)
             .setTextDirection(TextDirectionHeuristics.RTL)
             .setIncludePad(false)
-            .setMaxLines(2)
-            .setEllipsize(android.text.TextUtils.TruncateAt.END)
             .setLineSpacing(0f, 1.10f)
             .build()
+        audioTextPaint.textSize = fontSize
+        audioOutlinePaint.textSize = fontSize
+        var fill = build(audioTextPaint)
+        while (fill.lineCount > 3 && fontSize > minimumFontSize) {
+            fontSize = max(minimumFontSize, fontSize - density)
+            audioTextPaint.textSize = fontSize
+            audioOutlinePaint.textSize = fontSize
+            fill = build(audioTextPaint)
+        }
         val outline = build(audioOutlinePaint)
-        val fill = build(audioTextPaint)
         val left = (width - contentWidth) / 2f
-        val top = height - 42f * density - fill.height
+        val bottomInset = max(22f * density, height * 0.045f)
+        val top = (height - bottomInset - fill.height).coerceAtLeast(8f * density)
         canvas.save()
-        canvas.translate(left, top.coerceAtLeast(8f * density))
+        canvas.translate(left, top)
         outline.draw(canvas)
         fill.draw(canvas)
         canvas.restore()
@@ -1185,31 +1292,14 @@ def add_tv_audio_caption(source: str) -> str:
 '''
     end = source.rfind("\n}")
     if end < 0:
-        fail("Could not find end of TV caption overlay")
-    source = source[:end] + "\n" + helper + source[end:]
-    old = "        visibility = if (lines.isEmpty()) INVISIBLE else VISIBLE\n        invalidate()"
-    new = (
-        "        if (lines.isEmpty()) {\n"
-        "            animate().cancel()\n"
-        "            animate().alpha(0f).translationY(12f * density).setDuration(180L).withEndAction {\n"
-        "                if (lines.isEmpty()) visibility = INVISIBLE\n"
-        "            }.start()\n"
-        "        } else {\n"
-        "            val audio = lines.any { it.sourceType == \"audio\" }\n"
-        "            if (visibility != VISIBLE) { alpha = 0f; visibility = VISIBLE }\n"
-        "            animate().cancel()\n"
-        "            translationY = if (audio) 14f * density else 0f\n"
-        "            animate().alpha(1f).translationY(0f)\n"
-        "                .setDuration(if (audio) 210L else 90L).start()\n"
-        "        }\n"
-        "        invalidate()"
-    )
-    source = replace_once(source, old, new, "fade TV audio captions in and out")
-    return source.replace(
-        "PSLINK_SPATIAL_TV_CAPTION_V1:",
-        "PSLINK_SPATIAL_TV_CAPTION_V1 + " + AUDIO_MARKER + ":",
+        fail('Could not find end of TV caption overlay class')
+    source = source[:end] + '\n' + helper + source[end:]
+    source = source.replace(
+        'PSLINK_SPATIAL_TV_CAPTION_V1:',
+        'PSLINK_SPATIAL_TV_CAPTION_V1 + PSLINK_CINEMATIC_SUBTITLE_FADE_V2:',
         1,
     )
+    return source
 
 def patch_tv_models(src: str, label: str) -> str:
     if label == "phone-client":
@@ -1335,9 +1425,6 @@ def patch_audio_spatial_renderer(src: str) -> str:
         "/* PSLINK_SPATIAL_CAPTIONS_V1 + " + AUDIO_MARKER + " */",
         1,
     )
-
-def add_audio_caption_view(source, phone=False):
-    return add_phone_audio_caption(source) if phone else add_tv_audio_caption(source)
 
 def patch_tv_caption_source(src, label):
     return patch_tv_models(src, label)

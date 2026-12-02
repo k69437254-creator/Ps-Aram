@@ -90,6 +90,51 @@ class CinematicAudioCaptionContracts(unittest.TestCase):
             self.assertNotIn(".take(240)", drawing, path)
             self.assertIn("while (fill.lineCount > 3", drawing, path)
 
+    def test_bootstrap_templates_keep_cinematic_subtitles(self):
+        import importlib.util
+
+        helper_path = ROOT / "scripts/prepare_pslink_live_captions.py"
+        spec = importlib.util.spec_from_file_location("pslink_live_caption_bootstrap", helper_path)
+        self.assertIsNotNone(spec)
+        self.assertIsNotNone(spec.loader)
+        helper = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(helper)
+
+        phone = helper.add_phone_audio_caption(helper.phone_caption_view_source())
+        phone_start = phone.index("fun setCaptions(")
+        phone_end = phone.index("override fun onDraw", phone_start)
+        phone_animation = phone[phone_start:phone_end]
+        self.assertIn("PSLINK_CINEMATIC_SUBTITLE_FADE_V2", phone_animation)
+        self.assertIn("captionUpdateGeneration", phone)
+        self.assertIn("nextIsAudio && currentIsAudio", phone_animation)
+        self.assertIn("withEndAction", phone_animation)
+        self.assertIn("animate().alpha(0f)", phone_animation)
+        self.assertIn("animate().alpha(1f)", phone_animation)
+        self.assertNotIn("translationY", phone_animation)
+        phone_drawing = phone[phone.index("private fun drawAudioCaption"):]
+        self.assertIn("while (fill.lineCount > 3", phone_drawing)
+        self.assertNotIn(".setMaxLines", phone_drawing)
+        self.assertNotIn("setEllipsize", phone_drawing)
+        self.assertNotIn(".take(220)", phone_drawing)
+
+        for package in ("com.pslink.tv", "com.pslink.tvgoogle", "com.pslink.tvfire"):
+            with self.subTest(package=package):
+                tv = helper.add_tv_audio_caption(helper.tv_caption_view_source(package))
+                tv_start = tv.index("fun setCaptions(")
+                tv_end = tv.index("override fun onDraw", tv_start)
+                tv_animation = tv[tv_start:tv_end]
+                self.assertIn("PSLINK_CINEMATIC_SUBTITLE_FADE_V2", tv_animation)
+                self.assertIn("captionUpdateGeneration", tv)
+                self.assertIn("withEndAction", tv_animation)
+                self.assertIn("nextIsAudio && currentIsAudio", tv_animation)
+                self.assertNotIn("translationY", tv_animation)
+                self.assertIn('Typeface.create("sans-serif", Typeface.BOLD)', tv)
+                tv_drawing = tv[tv.index("private fun drawAudioCaption"):]
+                self.assertIn("while (fill.lineCount > 3", tv_drawing)
+                self.assertNotIn(".setMaxLines", tv_drawing)
+                self.assertNotIn("setEllipsize", tv_drawing)
+                self.assertNotIn(".take(240)", tv_drawing)
+
     def test_ocr_spatial_renderer_is_preserved(self):
         view = source("mobile/src/main/java/com/pslink/mobile/LiveCaptionOverlayView.kt")
         self.assertIn("drawRoundRect(box", view)

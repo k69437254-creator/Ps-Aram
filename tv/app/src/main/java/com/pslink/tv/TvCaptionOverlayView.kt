@@ -13,11 +13,10 @@ import android.text.TextDirectionHeuristics
 import android.text.TextPaint
 import android.util.AttributeSet
 import android.view.View
-import android.view.animation.DecelerateInterpolator
 import kotlin.math.max
 import kotlin.math.min
 
-/** PSLINK_SPATIAL_TV_CAPTION_V1 + PSLINK_AUDIO_TEXT_ONLY_CAPTION_V1: replace source text in its detected on-video region. */
+/** PSLINK_SPATIAL_TV_CAPTION_V1 + PSLINK_CINEMATIC_SUBTITLE_FADE_V2: replace source text in its detected on-video region. */
 class TvCaptionOverlayView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
@@ -59,18 +58,17 @@ class TvCaptionOverlayView @JvmOverloads constructor(
         val nextIsAudio = nextLines.any { it.sourceType == "audio" }
         val currentIsAudio = lines.any { it.sourceType == "audio" }
 
-        // PSLINK_CINEMATIC_SUBTITLE_FADE_V2: cross-fade audio phrases; no vertical pop or slide.
+        // PSLINK_CINEMATIC_SUBTITLE_FADE_V2: cross-fade phrases without vertical motion.
         if (nextLines.isEmpty()) {
             if (visibility == VISIBLE && lines.isNotEmpty()) {
                 animate().cancel()
-                animate().alpha(0f).setDuration(210L)
-                    .setInterpolator(DecelerateInterpolator()).withEndAction {
-                        if (generation == captionUpdateGeneration) {
-                            lines = emptyList()
-                            visibility = INVISIBLE
-                            invalidate()
-                        }
-                    }.start()
+                animate().alpha(0f).setDuration(210L).withEndAction {
+                    if (generation == captionUpdateGeneration) {
+                        lines = emptyList()
+                        visibility = INVISIBLE
+                        invalidate()
+                    }
+                }.start()
             } else {
                 lines = emptyList()
                 visibility = INVISIBLE
@@ -80,30 +78,22 @@ class TvCaptionOverlayView @JvmOverloads constructor(
         }
 
         if (nextIsAudio && currentIsAudio && visibility == VISIBLE && lines.isNotEmpty() && alpha > 0.01f) {
-            // Keep the previous audio phrase visible until its fade-out completes, then swap text.
             animate().cancel()
-            animate().alpha(0f).setDuration(120L)
-                .setInterpolator(DecelerateInterpolator()).withEndAction {
-                    if (generation == captionUpdateGeneration) {
-                        lines = nextLines
-                        translationY = 0f
-                        invalidate()
-                        animate().alpha(1f).setDuration(260L)
-                            .setInterpolator(DecelerateInterpolator()).start()
-                    }
-                }.start()
+            animate().alpha(0f).setDuration(120L).withEndAction {
+                if (generation == captionUpdateGeneration) {
+                    lines = nextLines
+                    invalidate()
+                    animate().alpha(1f).setDuration(260L).start()
+                }
+            }.start()
         } else {
             animate().cancel()
             val shouldFadeIn = visibility != VISIBLE || alpha <= 0.01f || nextIsAudio
             lines = nextLines
-            translationY = 0f
             visibility = VISIBLE
             if (shouldFadeIn) alpha = 0f
             invalidate()
-            if (shouldFadeIn) {
-                animate().alpha(1f).setDuration(280L)
-                    .setInterpolator(DecelerateInterpolator()).start()
-            }
+            if (shouldFadeIn) animate().alpha(1f).setDuration(280L).start()
         }
     }
 
@@ -165,7 +155,7 @@ class TvCaptionOverlayView @JvmOverloads constructor(
     }
 
     // PSLINK_AUDIO_TEXT_ONLY_CAPTION_V1 + PSLINK_CINEMATIC_SUBTITLE_FADE_V2.
-    // Full sentence wrapping, high-contrast Arabic lettering, and no max-line ellipsis.
+    // Keep the full translated phrase; shrink to a readable three-line target without ellipsis.
     private fun drawAudioCaption(canvas: Canvas) {
         val spoken = lines.asSequence()
             .filter { it.sourceType == "audio" }
@@ -174,9 +164,9 @@ class TvCaptionOverlayView @JvmOverloads constructor(
             .joinToString(" ")
             .trim()
         if (spoken.isBlank() || width <= 0 || height <= 0) return
-        val contentWidth = (width * 0.94f).toInt().coerceAtLeast(180)
-        var fontSize = min(40f * density, max(30f * density, height * 0.055f))
-        val minimumFontSize = 23f * density
+        val contentWidth = (width * 0.94f).toInt().coerceAtLeast(160)
+        var fontSize = min(36f * density, max(27f * density, height * 0.046f))
+        val minimumFontSize = 16f * density
         fun build(paint: TextPaint) = StaticLayout.Builder
             .obtain(spoken, 0, spoken.length, paint, contentWidth)
             .setAlignment(Layout.Alignment.ALIGN_CENTER)
@@ -184,7 +174,6 @@ class TvCaptionOverlayView @JvmOverloads constructor(
             .setIncludePad(false)
             .setLineSpacing(0f, 1.10f)
             .build()
-
         audioTextPaint.textSize = fontSize
         audioOutlinePaint.textSize = fontSize
         var fill = build(audioTextPaint)
@@ -199,7 +188,6 @@ class TvCaptionOverlayView @JvmOverloads constructor(
         val bottomInset = max(22f * density, height * 0.045f)
         val top = (height - bottomInset - fill.height).coerceAtLeast(8f * density)
         canvas.save()
-        canvas.clipRect(0f, 0f, width.toFloat(), height.toFloat())
         canvas.translate(left, top)
         outline.draw(canvas)
         fill.draw(canvas)
