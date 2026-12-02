@@ -111,6 +111,13 @@ class CinematicAudioCaptionContracts(unittest.TestCase):
         self.assertIn("animate().alpha(0f)", phone_animation)
         self.assertIn("animate().alpha(1f)", phone_animation)
         self.assertNotIn("translationY", phone_animation)
+        phone_on_draw_start = phone.index("override fun onDraw(canvas: Canvas)")
+        phone_on_draw_end = phone.index("// PSLINK_AUDIO_TEXT_ONLY_CAPTION_V1", phone_on_draw_start)
+        phone_on_draw = phone[phone_on_draw_start:phone_on_draw_end]
+        self.assertIn("PSLINK_AUDIO_CAPTION_RENDER_DISPATCH_V1", phone_on_draw)
+        self.assertIn("drawAudioCaption(canvas)", phone_on_draw)
+        self.assertIn("CaptionSource.AUDIO", phone_on_draw)
+
         phone_drawing = phone[phone.index("private fun drawAudioCaption"):]
         self.assertIn("while (fill.lineCount > 3", phone_drawing)
         self.assertNotIn(".setMaxLines", phone_drawing)

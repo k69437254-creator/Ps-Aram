@@ -1090,6 +1090,17 @@ def add_phone_audio_caption(source: str) -> str:
     }
 '''
     source = source[:set_start] + set_captions + source[set_end:]
+    source = replace_once(
+        source,
+        "        super.onDraw(canvas)\n",
+        "        super.onDraw(canvas)\n"
+        "        // PSLINK_AUDIO_CAPTION_RENDER_DISPATCH_V1: route speech captions through the text-only renderer.\n"
+        "        if (captionLines.any { it.sourceType == LiveGameTranslator.CaptionSource.AUDIO }) {\n"
+        "            drawAudioCaption(canvas)\n"
+        "            return\n"
+        "        }\n",
+        "route phone speech captions to text-only renderer",
+    )
 
     helper = r'''
     // PSLINK_AUDIO_TEXT_ONLY_CAPTION_V1 + PSLINK_CINEMATIC_SUBTITLE_FADE_V2.
