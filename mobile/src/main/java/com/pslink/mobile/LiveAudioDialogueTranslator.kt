@@ -77,6 +77,8 @@ class LiveAudioDialogueTranslator(
     private val partialSubmissionSequence = AtomicLong(0L)
     private val firstPcmReported = AtomicBoolean(false)
     private val partialPublicationLock = Any()
+    // PSLINK_AUDIO_STOP_RACE_FIX_V1: serialize caption publish/clear against stop and stale timers.
+    private val captionPublicationLock = Any()
     @Volatile private var lastPartialPublishedSequence = 0L
     private var lastPartialSubmittedText = ""
     private var lastPartialSubmittedAtMs = 0L
@@ -257,10 +259,14 @@ class LiveAudioDialogueTranslator(
 
             while (isWorkerActive(workerId)) {
                 val chunk = queue.poll(250, TimeUnit.MILLISECONDS) ?: continue
-                if (!accepting.get()) continue
+                if (!accepting.get() || chunk.generation != streamGeneration.get()) continue
                 if (chunk.generation != currentGeneration) {
                     if (currentGeneration >= 0L) recognizer.reset()
                     resampler.reset()
+                    lastPartialSubmittedText = ""
+                    lastPartialSubmittedAtMs = 0L
+                    lastFinalText = ""
+                    lastFinalAtMs = 0L
                     currentGeneration = chunk.generation
                 }
                 val mono16k = resampler.convert(chunk.bytes, chunk.sampleRate, chunk.channels)
@@ -269,7 +275,7 @@ class LiveAudioDialogueTranslator(
                         translationEpoch.incrementAndGet()
                         lastPartialSubmittedText = ""
                         lastPartialSubmittedAtMs = 0L
-                        translateAndPublish(parseRecognizedText(recognizer.result), translator)
+                        translateAndPublish(parseRecognizedText(recognizer.result), translator, workerId, chunk.generation)
                     } else {
                         val partial = parsePartialText(recognizer.partialResult)
                         val nowMs = System.currentTimeMillis()
@@ -283,11 +289,8 @@ class LiveAudioDialogueTranslator(
                 }
             }
 
-            // Flush the last completed utterance when the user turns translation off.
-            if (activeWorkerId.get() == workerId) {
-                val tail = runCatching { parseRecognizedText(recognizer.finalResult) }.getOrDefault("")
-                if (tail.isNotBlank()) translateAndPublish(tail, translator)
-            }
+            // PSLINK_AUDIO_STOP_RACE_FIX_V1
+            // Explicit stop/pause discards unfinished speech; never republish after clearCaptions().
         } catch (interrupted: InterruptedException) {
             Thread.currentThread().interrupt()
         } catch (error: LinkageError) {
@@ -359,9 +362,16 @@ class LiveAudioDialogueTranslator(
         runCatching { JSONObject(json).optString("text").trim() }.getOrDefault("")
             .take(MAX_UTTERANCE_CHARS)
 
-    private fun translateAndPublish(source: String, translator: Translator) {
+    // PSLINK_AUDIO_STOP_RACE_FIX_V1
+    private fun translateAndPublish(
+        source: String,
+        translator: Translator,
+        workerId: Long,
+        expectedGeneration: Long
+    ) {
         val text = source.trim().take(MAX_UTTERANCE_CHARS)
         if (text.length < 2) return
+        val epoch = translationEpoch.get()
         val now = System.currentTimeMillis()
         if (text.equals(lastFinalText, ignoreCase = true) && now - lastFinalAtMs < DUPLICATE_WINDOW_MS) return
         lastFinalText = text
@@ -369,42 +379,57 @@ class LiveAudioDialogueTranslator(
 
         val translated = runCatching { Tasks.await(translator.translate(text)).trim() }
             .getOrElse { error ->
-                emitStatus("تعذرت ترجمة الحوار: ${error.message ?: "خطأ في خدمة الترجمة"}")
+                if (isWorkerActive(workerId) && accepting.get() &&
+                    translationEpoch.get() == epoch && streamGeneration.get() == expectedGeneration) {
+                    emitStatus("تعذرت ترجمة الحوار: ${error.message ?: "خطأ في خدمة الترجمة"}")
+                }
                 return
             }
+        if (!isWorkerActive(workerId) || !accepting.get() ||
+            translationEpoch.get() != epoch || streamGeneration.get() != expectedGeneration) return
         publishTranslatedCaption(text, translated)
     }
 
     private fun publishTranslatedCaption(source: String, translatedValue: String) {
         val translated = translatedValue.trim().take(MAX_TRANSLATED_CHARS)
         if (translated.isBlank()) return
-        val lines = listOf(
-            LiveGameTranslator.CaptionLine(
-                source = source.trim().take(MAX_UTTERANCE_CHARS),
-                translated = translated,
-                left = 0.04f,
-                top = 0.82f,
-                right = 0.96f,
-                bottom = 0.97f,
-                sourceType = LiveGameTranslator.CaptionSource.AUDIO
+        synchronized(captionPublicationLock) {
+            if (closed.get() || !running.get() || !accepting.get()) return
+            val lines = listOf(
+                LiveGameTranslator.CaptionLine(
+                    source = source.trim().take(MAX_UTTERANCE_CHARS),
+                    translated = translated,
+                    left = 0.04f,
+                    top = 0.82f,
+                    right = 0.96f,
+                    bottom = 0.97f,
+                    sourceType = LiveGameTranslator.CaptionSource.AUDIO
+                )
             )
-        )
-        val timestampNs = System.nanoTime()
-        val generation = captionGeneration.incrementAndGet()
-        tvClient?.sendCaptions(lines, timestampNs)
-        PhoneReceiverServer.publishCaptionsToReceivers(lines, timestampNs)
-        mainHandler.post { if (!closed.get() && captionGeneration.get() == generation) onCaption(lines) }
-        mainHandler.postDelayed({
-            if (!closed.get() && captionGeneration.get() == generation) publishClear(generation)
-        }, CAPTION_VISIBLE_MS)
+            val timestampNs = System.nanoTime()
+            val generation = captionGeneration.incrementAndGet()
+            tvClient?.sendCaptions(lines, timestampNs)
+            PhoneReceiverServer.publishCaptionsToReceivers(lines, timestampNs)
+            mainHandler.post { if (!closed.get() && captionGeneration.get() == generation) onCaption(lines) }
+            mainHandler.postDelayed({ publishClear(generation) }, CAPTION_VISIBLE_MS)
+        }
     }
 
     private fun clearCaptions() {
-        val generation = captionGeneration.incrementAndGet()
-        publishClear(generation)
+        synchronized(captionPublicationLock) {
+            val generation = captionGeneration.incrementAndGet()
+            publishClearLocked(generation)
+        }
     }
 
     private fun publishClear(generation: Long) {
+        synchronized(captionPublicationLock) {
+            if (closed.get() || captionGeneration.get() != generation) return
+            publishClearLocked(generation)
+        }
+    }
+
+    private fun publishClearLocked(generation: Long) {
         val timestampNs = System.nanoTime()
         tvClient?.sendCaptions(emptyList(), timestampNs)
         PhoneReceiverServer.publishCaptionsToReceivers(emptyList(), timestampNs)
