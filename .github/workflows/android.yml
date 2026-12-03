@@ -181,6 +181,8 @@ jobs:
           path: mobile/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
+          # Store the already-compressed APK without a second DEFLATE pass.
+          compression-level: 0
 
       - name: Upload PS Link TV APK
         if: ${{ always() && steps.build_tv.outcome == 'success' }}

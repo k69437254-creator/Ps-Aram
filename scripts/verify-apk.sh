@@ -16,7 +16,10 @@ APK_ENTRIES="$(unzip -Z1 "$APK")"
 ABIS="$(awk -F/ '$1 == "lib" && NF >= 3 {print $2}' <<<"$APK_ENTRIES" | sort -u | paste -sd, -)"
 if [[ "$EXPECTED" == "com.pslink.app" ]]; then
   grep -Eq '^lib/[^/]+/libchiaki-jni\.so$' <<<"$APK_ENTRIES" || { echo "Chiaki JNI library is missing from the Mobile APK." >&2; exit 1; }
-  [[ -n "$ABIS" ]] || { echo "Mobile APK contains no native ABI libraries." >&2; exit 1; }
+  [[ "$ABIS" == "arm64-v8a" ]] || {
+    echo "Mobile APK must contain only arm64-v8a native libraries; found: ${ABIS:-none}" >&2
+    exit 1
+  }
 else
   ABIS="${ABIS:-none (TV app is JVM-only)}"
 fi

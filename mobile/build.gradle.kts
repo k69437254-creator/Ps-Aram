@@ -45,6 +45,10 @@ android {
         targetSdk = 35
         versionCode = 2
         versionName = "0.2.0"
+        // PS_LINK_DEVICE_ABI_PACKAGE_V1: ship the native phone build for 64-bit ARM.
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
         buildConfigField("String", "PSLINK_ALLOWED_ORIGINS", "\"$escapedOrigins\"")
         buildConfigField("String", "PSLINK_PUBLIC_BASE_URL", "\"$escapedPublicBaseUrl\"")
         externalNativeBuild {

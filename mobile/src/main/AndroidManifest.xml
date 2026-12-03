@@ -17,7 +17,7 @@
 
     <application android:allowBackup="false" android:icon="@drawable/pslink_launcher_art" android:label="PS Mobile" android:isGame="true" android:roundIcon="@drawable/pslink_launcher_art" android:supportsRtl="true" android:theme="@style/AppTheme" android:usesCleartextTraffic="true" tools:ignore="GoogleAppIndexingWarning">
 
-        <provider android:name="androidx.core.content.FileProvider" android:authorities="com.metallic.chiaki.fileprovider" android:exported="false" android:grantUriPermissions="true">
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.fileprovider" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/filepaths" />
         </provider>
 
