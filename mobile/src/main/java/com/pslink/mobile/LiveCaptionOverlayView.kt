@@ -18,6 +18,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** PSLINK_CINEMATIC_CAPTION_V1 + PSLINK_SPATIAL_PHONE_CAPTION_V1 + PSLINK_CINEMATIC_SUBTITLE_FADE_V2: mask source glyphs and draw Arabic in the same region. */
+// PSLINK_AUDIO_CAPTION_READABILITY_V2
 class LiveCaptionOverlayView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
@@ -30,14 +31,14 @@ class LiveCaptionOverlayView @JvmOverloads constructor(
     private val audioTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
         typeface = Typeface.create("sans-serif", Typeface.BOLD)
-        textSize = 22f * scaledDensity
+        textSize = 18f * scaledDensity
         isSubpixelText = true
         setShadowLayer(4f * density, 0f, 2f * density, Color.BLACK)
     }
     private val audioOutlinePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.argb(220, 0, 0, 0)
         typeface = Typeface.create("sans-serif", Typeface.BOLD)
-        textSize = 22f * scaledDensity
+        textSize = 18f * scaledDensity
         style = Paint.Style.STROKE
         strokeWidth = 2.7f * density
     }
@@ -85,15 +86,11 @@ class LiveCaptionOverlayView @JvmOverloads constructor(
             return
         }
 
-        if (nextIsAudio && currentIsAudio && visibility == VISIBLE && captionLines.isNotEmpty() && alpha > 0.01f) {
+        if (nextIsAudio && currentIsAudio && visibility == VISIBLE && captionLines.isNotEmpty()) {
             animate().cancel()
-            animate().alpha(0f).setDuration(120L).withEndAction {
-                if (generation == captionUpdateGeneration) {
-                    captionLines = nextLines
-                    invalidate()
-                    animate().alpha(1f).setDuration(260L).start()
-                }
-            }.start()
+            captionLines = nextLines
+            alpha = 1f
+            invalidate()
         } else {
             animate().cancel()
             val shouldFadeIn = visibility != VISIBLE || alpha <= 0.01f || nextIsAudio
@@ -190,18 +187,19 @@ class LiveCaptionOverlayView @JvmOverloads constructor(
         val surfaceTop = (surfaceLocation[1] - overlayLocation[1]).toFloat()
         val surfaceWidth = surface.width.toFloat()
         val surfaceHeight = surface.height.toFloat()
+        // PSLINK_AUDIO_CAPTION_READABILITY_V2: keep each dialogue turn visually distinct.
         val spoken = captionLines.asSequence()
             .filter { it.sourceType == LiveGameTranslator.CaptionSource.AUDIO }
             .map { it.translated.trim() }
             .filter { it.isNotEmpty() }
-            .joinToString(" ")
+            .joinToString("\n")
             .trim()
         if (spoken.isBlank()) return
 
         val contentWidth = (surfaceWidth * 0.94f).toInt().coerceAtLeast(160)
         // PSLINK_AUDIO_CAPTION_FONT_REDUCTION_V1
-        var fontSize = min(24f * scaledDensity, max(18f * scaledDensity, surfaceHeight * 0.042f))
-        val minimumFontSize = 15f * scaledDensity
+        var fontSize = min(18f * scaledDensity, max(13f * scaledDensity, surfaceHeight * 0.034f))
+        val minimumFontSize = 13f * scaledDensity
         fun build(paint: TextPaint) = StaticLayout.Builder
             .obtain(spoken, 0, spoken.length, paint, contentWidth)
             .setAlignment(Layout.Alignment.ALIGN_CENTER)

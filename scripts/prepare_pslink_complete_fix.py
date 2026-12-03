@@ -836,7 +836,7 @@ def patch_runtime_upstream(root: Path) -> dict[Path, str]:
         android:id="@+id/psLinkMenuButton"
         android:layout_width="46dp"
         android:layout_height="46dp"
-        android:layout_gravity="top|end"
+        android:layout_gravity="top|left"
         android:layout_margin="10dp"
         android:background="@drawable/pslink_menu_background"
         android:contentDescription="إعدادات PS Link"
@@ -897,6 +897,7 @@ def patch_runtime_upstream(root: Path) -> dict[Path, str]:
 		binding.overlay.animate().cancel()
 		binding.overlay.alpha = 0.0f
 		binding.overlay.isGone = true
+		binding.psLinkToolsBar.isGone = true
 		uiVisibilityHandler.removeCallbacks(hideSystemUIRunnable)
 		uiVisibilityHandler.postDelayed(hideSystemUIRunnable, HIDE_UI_TIMEOUT_MS)
 	}""",
@@ -915,6 +916,7 @@ def patch_runtime_upstream(root: Path) -> dict[Path, str]:
         )
 
     menu_methods = r'''
+	// PSLINK_AUDIO_SETTINGS_LEFT_MENU_V2
 	private fun showPsLinkQuickMenu()
 	{
 		val popup = android.widget.PopupMenu(this, binding.psLinkMenuButton)
@@ -923,6 +925,7 @@ def patch_runtime_upstream(root: Path) -> dict[Path, str]:
 		popup.menu.add(0, 3, 2, if(psLinkRecordingActive) "إيقاف تسجيل فيديو اللعبة" else "تسجيل فيديو اللعبة")
 		popup.menu.add(0, 4, 3, if(psLinkControlEditMode) "إنهاء تخصيص الأزرار" else "تخصيص الأزرار")
 		popup.menu.add(0, 5, 4, "التقاط صورة من اللعبة")
+		popup.menu.add(0, 6, 5, if(psLinkAudioDialogueTranslator?.isRunning == true) "إيقاف الترجمة الصوتية" else "تشغيل الترجمة الصوتية")
 		popup.setOnMenuItemClickListener { item ->
 			when(item.itemId)
 			{
@@ -933,6 +936,7 @@ def patch_runtime_upstream(root: Path) -> dict[Path, str]:
 				5 -> PsLinkScreenshot.capture(this, binding.surfaceView) { _, message ->
 					Toast.makeText(this, message, Toast.LENGTH_LONG).show()
 				}
+				6 -> togglePsLinkAudioDialogueTranslation()
 				else -> return@setOnMenuItemClickListener false
 			}
 			true

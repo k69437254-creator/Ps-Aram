@@ -133,7 +133,8 @@ internal class MoonshineMediumStreamingAsr(
         // PSLINK_MOONSHINE_MODEL_DOWNLOAD_SERIALIZATION_V1: Hub preload and gameplay must not write the same model cache concurrently.
         private val MODEL_DOWNLOAD_LOCK = Any()
         private const val TARGET_SAMPLE_RATE = 16_000
-        private const val DEFAULT_UPDATE_INTERVAL_SECONDS = 0.5
+        // PSLINK_MOONSHINE_LOW_LATENCY_INTERVAL_V2: publish streaming hypotheses more frequently.
+        private const val DEFAULT_UPDATE_INTERVAL_SECONDS = 0.2
         private const val INVALID_STREAM = -1
 
         private fun mediumEnglishSpec(): ModelSpec =
