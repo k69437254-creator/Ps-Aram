@@ -43,11 +43,15 @@ class LiveCaptionBootstrapGeneratorTests(unittest.TestCase):
         helper = load_helper()
         phone = helper.add_phone_audio_caption(helper.phone_caption_view_source())
         self.assertIn("PSLINK_AUDIO_CAPTION_FONT_REDUCTION_V1", phone)
+        self.assertIn("PSLINK_AUDIO_CAPTION_READABILITY_V2", phone)
+        self.assertIn("textSize = 18f * scaledDensity", phone)
+        self.assertIn(r'joinToString("\n")', phone)
+        self.assertNotIn("alpha(0f).setDuration(120L)", phone)
         self.assertIn(
-            "var fontSize = min(24f * scaledDensity, max(18f * scaledDensity, surfaceHeight * 0.042f))",
+            "var fontSize = min(18f * scaledDensity, max(13f * scaledDensity, surfaceHeight * 0.034f))",
             phone,
         )
-        self.assertIn("val minimumFontSize = 15f * scaledDensity", phone)
+        self.assertIn("val minimumFontSize = 13f * scaledDensity", phone)
 
         for package in ("com.pslink.tv", "com.pslink.tvgoogle", "com.pslink.tvfire"):
             with self.subTest(package=package):

@@ -1011,6 +1011,93 @@ Automated source and layout tests do not certify a specific Hisense model or fir
 
 # PSLINK_TRANSLATION_MODE_TEMPLATE_V1
 AUDIO_MARKER = 'PSLINK_AUDIO_TEXT_ONLY_CAPTION_V1'
+READABILITY_MARKER = "PSLINK_AUDIO_CAPTION_READABILITY_V2"
+
+
+def enforce_phone_caption_readability_v2(source: str) -> str:
+    # Normalize both newly generated and previously generated phone overlays.
+    source = source.replace(
+        "textSize = 22f * scaledDensity",
+        "textSize = 18f * scaledDensity"
+    )
+    source = source.replace(
+        "textSize = 30f * scaledDensity",
+        "textSize = 18f * scaledDensity"
+    )
+
+    old_font = (
+        "        var fontSize = min(24f * scaledDensity, max(18f * scaledDensity, surfaceHeight * 0.042f))\n"
+        "        val minimumFontSize = 15f * scaledDensity\n"
+    )
+    old_legacy_font = (
+        "        var fontSize = min(34f * scaledDensity, max(27f * scaledDensity, surfaceHeight * 0.06f))\n"
+        "        val minimumFontSize = 16f * scaledDensity\n"
+    )
+    new_font = (
+        "        var fontSize = min(18f * scaledDensity, max(13f * scaledDensity, surfaceHeight * 0.034f))\n"
+        "        val minimumFontSize = 13f * scaledDensity\n"
+    )
+
+    if old_font in source:
+        source = source.replace(old_font, new_font, 1)
+    elif old_legacy_font in source:
+        source = source.replace(old_legacy_font, new_font, 1)
+
+    expected_font = (
+        "var fontSize = min(18f * scaledDensity, "
+        "max(13f * scaledDensity, surfaceHeight * 0.034f))"
+    )
+    if expected_font not in source:
+        raise SystemExit("Could not enforce the V2 phone caption font")
+
+    # Keep finalized dialogue turns visually separate.
+    source = source.replace(
+        '            .joinToString(" ")',
+        r'            .joinToString("\n")',
+        1
+    )
+
+    if r'joinToString("\n")' not in source:
+        raise SystemExit("Could not enforce newline-separated dialogue")
+
+    if READABILITY_MARKER not in source:
+        anchor = "        val spoken = captionLines.asSequence()"
+        if source.count(anchor) != 1:
+            raise SystemExit("Could not locate the phone audio caption renderer")
+        source = source.replace(
+            anchor,
+            "        // PSLINK_AUDIO_CAPTION_READABILITY_V2: preserve distinct dialogue turns.\n"
+            + anchor,
+            1
+        )
+
+    # Update audio captions immediately instead of fading the old phrase away.
+    old_fade = '''        if (nextIsAudio && currentIsAudio && visibility == VISIBLE && captionLines.isNotEmpty() && alpha > 0.01f) {
+            animate().cancel()
+            animate().alpha(0f).setDuration(120L).withEndAction {
+                if (generation == captionUpdateGeneration) {
+                    captionLines = nextLines
+                    invalidate()
+                    animate().alpha(1f).setDuration(260L).start()
+                }
+            }.start()
+        } else {
+'''
+    new_fade = '''        if (nextIsAudio && currentIsAudio && visibility == VISIBLE && captionLines.isNotEmpty()) {
+            animate().cancel()
+            captionLines = nextLines
+            alpha = 1f
+            invalidate()
+        } else {
+'''
+    if old_fade in source:
+        source = source.replace(old_fade, new_fade, 1)
+
+    if "alpha(0f).setDuration(120L)" in source:
+        raise SystemExit("The stale 120ms audio caption fade remains")
+
+    return source
+
 
 def add_phone_audio_caption(source: str) -> str:
     if AUDIO_MARKER in source:
@@ -1029,7 +1116,7 @@ def add_phone_audio_caption(source: str) -> str:
         elif "var fontSize = min(24f * scaledDensity" in source:
             if "PSLINK_AUDIO_CAPTION_FONT_REDUCTION_V1" not in source:
                 source = source.replace("        var fontSize = min(24f * scaledDensity", "        // PSLINK_AUDIO_CAPTION_FONT_REDUCTION_V1\n        var fontSize = min(24f * scaledDensity", 1)
-        return source
+        return enforce_phone_caption_readability_v2(source)
     source = replace_once(
         source,
         "    private val scaledDensity = resources.displayMetrics.scaledDensity\n",
@@ -1182,7 +1269,7 @@ def add_phone_audio_caption(source: str) -> str:
         'PSLINK_SPATIAL_PHONE_CAPTION_V1 + PSLINK_CINEMATIC_SUBTITLE_FADE_V2:',
         1,
     )
-    return source
+    return enforce_phone_caption_readability_v2(source)
 def add_tv_audio_caption(source: str) -> str:
     # Upgrade already-generated views as well as future bootstrap templates.
     if AUDIO_MARKER in source:
