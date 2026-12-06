@@ -10,6 +10,7 @@ python3 -m py_compile tests/test_pslink_android_compile_contract.py
 python3 tests/test_pslink_live_caption_bootstrap.py
 python3 tests/test_pslink_voice_engine_exclusivity.py
 python3 tests/test_pslink_android_compile_contract.py
+python3 tests/test_android_launcher_smoke_contract.py
 python3 tests/test_pslink_audio_recording_bridge.py
 python3 tests/test_hls_audio_repair_contracts.py
 python3 tests/test_pslink_audio_dialogue_contract.py
