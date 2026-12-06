@@ -5,9 +5,11 @@ cd "$ROOT"
 python3 scripts/validate_package.py
 bash -n scripts/bootstrap.sh scripts/build.sh scripts/push-github.sh scripts/check-ps5-wiring.sh
 python3 -m py_compile scripts/apply_live_audio_patch.py scripts/prepare_upstream.py scripts/validate_package.py scripts/prepare_pslink_upstream.py scripts/prepare_pslink_stream_recording.py scripts/prepare_pslink_audio_recording.py scripts/prepare_pslink_complete_fix.py scripts/prepare_pslink_live_tv_streaming.py scripts/prepare_pslink_live_captions.py scripts/prepare_pslink_gameplay_experience.py scripts/prepare_pslink_audio_dialogue.py scripts/prepare_pslink_translation_mode_session.py scripts/prepare_pslink_voice_engine_coordinator.py tests/test_pslink_live_audio_complete_repair.py
+python3 -m py_compile tests/test_pslink_android_compile_contract.py
 # PSLINK_REMAINING_REPAIRS_V3: tests for Chiaki PCM -> AAC -> HLS routing and PTS ordering
 python3 tests/test_pslink_live_caption_bootstrap.py
 python3 tests/test_pslink_voice_engine_exclusivity.py
+python3 tests/test_pslink_android_compile_contract.py
 python3 tests/test_pslink_audio_recording_bridge.py
 python3 tests/test_hls_audio_repair_contracts.py
 python3 tests/test_pslink_audio_dialogue_contract.py

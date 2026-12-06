@@ -9,6 +9,65 @@ STREAM = ROOT / "third_party/chiaki-ng/android/app/src/main/java/com/metallic/ch
 MARKER = "PSLINK_VOICE_ENGINE_EXCLUSIVITY_V1"
 
 
+IMPORT_LINE = re.compile(
+    r"^(?P<indent>[ \t]*)import[ \t]+"
+    r"(?P<target>[A-Za-z_][A-Za-z0-9_.]*)"
+    r"(?:[ \t]+as[ \t]+(?P<alias>[A-Za-z_][A-Za-z0-9_]*))?[ \t]*$"
+)
+ACTIVITY_RESULT_IMPORT = "androidx.activity.result.contract.ActivityResultContracts"
+
+
+def normalize_stream_imports(source: str) -> str:
+    """Remove duplicate Kotlin imports and guarantee ActivityResultContracts is available."""
+    newline = "\r\n" if "\r\n" in source else "\n"
+    output: list[str] = []
+    seen_imports: set[tuple[str, str | None]] = set()
+    imported_names: dict[str, str] = {}
+    last_import_index: int | None = None
+
+    for line in source.splitlines(keepends=True):
+        match = IMPORT_LINE.fullmatch(line.rstrip("\r\n"))
+        if match is None:
+            output.append(line)
+            continue
+
+        target = match.group("target")
+        alias = match.group("alias")
+        imported_name = alias or (target if target.endswith(".*") else target.rsplit(".", 1)[-1])
+        previous_target = imported_names.get(imported_name)
+        if previous_target is not None and previous_target != target:
+            raise SystemExit(
+                "Voice-engine coordinator: ambiguous Kotlin import "
+                f"{imported_name!r} from {previous_target!r} and {target!r}"
+            )
+        imported_names[imported_name] = target
+
+        identity = (target, alias)
+        if identity in seen_imports:
+            continue
+        seen_imports.add(identity)
+        output.append(line)
+        last_import_index = len(output) - 1
+
+    if (ACTIVITY_RESULT_IMPORT, None) not in seen_imports:
+        if "ActivityResultContracts" in imported_names:
+            raise SystemExit(
+                "Voice-engine coordinator: ActivityResultContracts is imported from an unexpected package"
+            )
+        if last_import_index is None:
+            package_index = next(
+                (i for i, line in enumerate(output) if line.lstrip().startswith("package ")),
+                -1,
+            )
+            insert_at = package_index + 1
+        else:
+            insert_at = last_import_index + 1
+        output.insert(insert_at, f"import {ACTIVITY_RESULT_IMPORT}{newline}")
+
+    return "".join(output)
+
+
+
 def replace_once(source: str, old: str, new: str, label: str) -> str:
     if new and new in source:
         return source
@@ -19,6 +78,8 @@ def replace_once(source: str, old: str, new: str, label: str) -> str:
 
 
 def patch_stream_activity(source: str) -> str:
+    # Bootstrap overlays share imports; normalize even already-marked generated sources.
+    source = normalize_stream_imports(source)
     if MARKER in source:
         required = (
             "private fun stopPsLinkVoiceCaptionForLegacyMode()",

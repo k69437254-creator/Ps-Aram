@@ -256,7 +256,8 @@ class VoiceCaptionController(
                 val packet = SubtitlePacket(
                     game = "PS Link • Live Game Audio",
                     sourceText = source,
-                    translatedText = chosen
+                    translatedText = chosen,
+                    sessionId = tvClient.sessionId
                 )
                 if (tvClient.send(packet)) {
                     lastSentSequence = sequence
