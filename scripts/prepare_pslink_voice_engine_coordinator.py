@@ -81,9 +81,9 @@ def patch_stream_activity(source: str) -> str:
     # Bind VoiceCaptionController to psLinkTvClient, the same authenticated session used by
     # OCR, game video/audio forwarding and the legacy dialogue translator.
     start_pattern = re.compile(
-        r"(?ms)^(?P<indent>[ \t]*)private fun startLiveDialogueTranslation\(\)\n"
-        r"(?P=indent)\{.*?^(?P=indent)\}\n"
-        r"(?=(?P=indent)private fun reconnect\(\)\n)"
+        r"(?ms)^(?P<indent>[ \t]*)private fun startLiveDialogueTranslation\(\)[ \t]*\n"
+        r"(?P=indent)\{.*?^(?P=indent)\}[ \t]*\n"
+        r"(?=(?:[ \t]*\n)*(?P=indent)private fun reconnect\(\)[ \t]*\n)"
     )
     starts = list(start_pattern.finditer(source))
     if len(starts) != 1:

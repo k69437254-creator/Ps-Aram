@@ -782,10 +782,30 @@ static void android_chiaki_audio_recording_frame(int16_t *samples, size_t sample
         if struct_end not in src:
             raise SystemExit("Could not locate AndroidChiakiSession for audio recorder JNI")
         src = src.replace(struct_end, struct_end + callback, 1)
-        setter_anchor = "android_chiaki_audio_decoder_set_cb(&session->audio_decoder, android_chiaki_audio_output_settings, android_chiaki_audio_output_frame, session->audio_output);"
-        if setter_anchor not in src:
-            raise SystemExit("Could not connect decoded audio PCM to the PS Link recording queue")
-        src = src.replace(setter_anchor, setter_anchor + "\n\tandroid_chiaki_audio_decoder_set_record_cb(&session->audio_decoder, android_chiaki_audio_recording_frame, session);", 1)
+        # Chain the recorder tap after whichever playback/translation callback is
+        # already installed. main's live-audio bridge changes the upstream callback
+        # from (audio_output_settings, audio_output_frame, audio_output) to
+        # (pslink_audio_settings, pslink_audio_frame, session). Do not replace it:
+        # both speaker playback and optional PCM-to-Kotlin translation must remain.
+        record_setter = "android_chiaki_audio_decoder_set_record_cb(&session->audio_decoder, android_chiaki_audio_recording_frame, session);"
+        record_setter_count = src.count(record_setter)
+        if record_setter_count > 1:
+            raise SystemExit("Duplicate PS Link decoded-PCM recorder callback registration")
+        setter_pattern = re.compile(
+            r"(?m)^(?P<indent>[ \t]*)android_chiaki_audio_decoder_set_cb\(&session->audio_decoder,[^;\n]*\);[ \t]*$"
+        )
+        setters = list(setter_pattern.finditer(src))
+        if len(setters) != 1:
+            raise SystemExit(
+                "Could not identify exactly one existing Chiaki audio playback/live-translation callback "
+                f"for the PS Link recorder (found {len(setters)})"
+            )
+        setter = setters[0]
+        if record_setter_count == 0:
+            indent = setter.group("indent")
+            src = src[:setter.end()] + "\n" + indent + record_setter + src[setter.end():]
+        elif src.find(record_setter) < setter.end():
+            raise SystemExit("PS Link recorder callback exists before the primary Chiaki audio callback")
         old_call = "android_chiaki_video_decoder_start_recording(&session->video_decoder, (int)fd)"
         new_call = "android_chiaki_video_decoder_start_recording(&session->video_decoder, (int)fd, session->audio_decoder.audio_header.channels, session->audio_decoder.audio_header.rate)"
         if old_call not in src:
@@ -807,6 +827,9 @@ static void android_chiaki_audio_recording_frame(int16_t *samples, size_t sample
             raise SystemExit("Could not ensure the audio decoder joins before video recorder teardown")
         free_body = free_body.replace(old_order, new_order, 1)
         src = src[:session_free.start("body")] + free_body + src[session_free.end("body"):]
+    record_setter = "android_chiaki_audio_decoder_set_record_cb(&session->audio_decoder, android_chiaki_audio_recording_frame, session);"
+    if src.count("android_chiaki_audio_recording_frame") != 2 or src.count(record_setter) != 1:
+        raise SystemExit("PS Link JNI audio-recorder callback definition/registration is incomplete")
     write(path, src)
 
 

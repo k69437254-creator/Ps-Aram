@@ -18,7 +18,6 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** PSLINK_CINEMATIC_CAPTION_V1 + PSLINK_SPATIAL_PHONE_CAPTION_V1 + PSLINK_CINEMATIC_SUBTITLE_FADE_V2: mask source glyphs and draw Arabic in the same region. */
-// PSLINK_AUDIO_CAPTION_READABILITY_V2
 class LiveCaptionOverlayView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
@@ -187,7 +186,7 @@ class LiveCaptionOverlayView @JvmOverloads constructor(
         val surfaceTop = (surfaceLocation[1] - overlayLocation[1]).toFloat()
         val surfaceWidth = surface.width.toFloat()
         val surfaceHeight = surface.height.toFloat()
-        // PSLINK_AUDIO_CAPTION_READABILITY_V2: keep each dialogue turn visually distinct.
+        // PSLINK_AUDIO_CAPTION_READABILITY_V2: preserve distinct dialogue turns.
         val spoken = captionLines.asSequence()
             .filter { it.sourceType == LiveGameTranslator.CaptionSource.AUDIO }
             .map { it.translated.trim() }
