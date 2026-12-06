@@ -106,6 +106,21 @@ class AndroidKotlinCompileContractTests(unittest.TestCase):
         self.assertIn("python3 tests/test_pslink_android_compile_contract.py", gate)
 
 
+    def test_bootstrap_preserves_root_gradle_wrapper_required_by_agp(self) -> None:
+        bootstrap = self.read("scripts/prepare_upstream.py")
+        wrapper = self.read("gradle/wrapper/gradle-wrapper.properties")
+        self.assertIn(
+            r"distributionUrl=https\://services.gradle.org/distributions/gradle-8.13-bin.zip",
+            wrapper,
+        )
+        self.assertIn("Preserved root Gradle wrapper", bootstrap)
+        self.assertIn("gradle-8.13-bin.zip", bootstrap)
+        self.assertIn("root_wrapper_jar", bootstrap)
+        self.assertIn("root_wrapper_properties", bootstrap)
+        self.assertIn("root_wrapper_script.chmod(0o755)", bootstrap)
+        self.assertNotIn("(wrapper_dst / name).write_bytes(src.read_bytes())", bootstrap)
+        self.assertNotIn('(ROOT / "gradlew").write_bytes(wrapper_script.read_bytes())', bootstrap)
+
     def test_all_android_modules_use_typed_kotlin_compiler_options(self) -> None:
         modules = (
             "mobile/build.gradle.kts",

@@ -401,20 +401,27 @@ ET.parse(regist_layout)
 ET.parse(english_strings)
 print("Applied PSN browser sign-in and Account-ID extraction to the pinned Chiaki-NG Android registration screen.")
 
-# Copy the upstream Gradle wrapper into the single-root project after source checkout.
-wrapper_src = UPSTREAM / "android" / "gradle" / "wrapper"
-wrapper_dst = ROOT / "gradle" / "wrapper"
-wrapper_dst.mkdir(parents=True, exist_ok=True)
-for name in ("gradle-wrapper.jar", "gradle-wrapper.properties"):
-    src = wrapper_src / name
-    if not src.is_file():
-        raise SystemExit(f"Required upstream Gradle wrapper file is missing: {src}")
-    (wrapper_dst / name).write_bytes(src.read_bytes())
-wrapper_script = UPSTREAM / "android" / "gradlew"
-if not wrapper_script.is_file():
-    raise SystemExit("Upstream gradlew script is missing.")
-(ROOT / "gradlew").write_bytes(wrapper_script.read_bytes())
-(ROOT / "gradlew").chmod(0o755)
+# Preserve the root project's Gradle wrapper. The Android modules use AGP 8.13.2,
+# whose minimum supported Gradle version is 8.13. The pinned Chiaki checkout carries
+# an older standalone wrapper (8.11.1); copying it here silently downgrades the root
+# build and makes even :core:shared:testDebugUnitTest fail while configuring :mobile.
+root_wrapper_dir = ROOT / "gradle" / "wrapper"
+root_wrapper_jar = root_wrapper_dir / "gradle-wrapper.jar"
+root_wrapper_properties = root_wrapper_dir / "gradle-wrapper.properties"
+root_wrapper_script = ROOT / "gradlew"
+for required_wrapper_file in (root_wrapper_jar, root_wrapper_properties, root_wrapper_script):
+    if not required_wrapper_file.is_file():
+        raise SystemExit(f"Required root Gradle wrapper file is missing: {required_wrapper_file}")
+
+wrapper_properties_text = root_wrapper_properties.read_text(encoding="utf-8")
+expected_distribution = "distributionUrl=https\://services.gradle.org/distributions/gradle-8.13-bin.zip"
+if wrapper_properties_text.splitlines().count(expected_distribution) != 1:
+    raise SystemExit(
+        "Root Gradle wrapper must remain pinned to Gradle 8.13 for AGP 8.13.2; "
+        "refusing to replace or silently downgrade it."
+    )
+root_wrapper_script.chmod(0o755)
+print("Preserved root Gradle wrapper: Gradle 8.13 (required by AGP 8.13.2).")
 
 # Apply the main-branch live game-audio bridge after the pinned upstream source is prepared.
 # Decoded Chiaki PCM is exposed by the PS-Link live-TV overlay; no legacy ASR patch is installed.
