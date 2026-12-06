@@ -4,17 +4,7 @@ on:
   push:
     branches:
       - feature/platform-completion-pack
-    paths:
-      - "receivers/roku/**"
-      - "scripts/build_roku_package.sh"
-      - "scripts/validate_roku_package.py"
-      - ".github/workflows/roku.yml"
   pull_request:
-    paths:
-      - "receivers/roku/**"
-      - "scripts/build_roku_package.sh"
-      - "scripts/validate_roku_package.py"
-      - ".github/workflows/roku.yml"
   workflow_dispatch:
 
 permissions:

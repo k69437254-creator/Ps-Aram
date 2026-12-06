@@ -4,15 +4,7 @@ on:
   push:
     branches:
       - feature/platform-completion-pack
-    paths:
-      - "receivers/webos/**"
-      - "scripts/validate_webos_app.py"
-      - ".github/workflows/webos.yml"
   pull_request:
-    paths:
-      - "receivers/webos/**"
-      - "scripts/validate_webos_app.py"
-      - ".github/workflows/webos.yml"
   workflow_dispatch:
 
 permissions:

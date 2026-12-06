@@ -2,6 +2,7 @@
 """Apply the PS Link branding bridge to the pinned, untouched Chiaki-NG checkout."""
 from pathlib import Path
 import sys
+import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 UPSTREAM = ROOT / "third_party" / "chiaki-ng"
@@ -134,6 +135,52 @@ if "binding.translationDashboardButton.setOnClickListener" not in text:
         raise SystemExit("Could not locate the expected MainActivity insertion point; upstream source changed.")
     text = text.replace(needle, addition, 1)
 main_activity.write_text(text, encoding="utf-8")
+
+
+# Never start Chiaki's native UDP discovery while constructing the launcher ViewModel.
+# Users can still enable discovery explicitly from the discovery menu after launch.
+main_view_model = APP / "src/main/java/com/metallic/chiaki/main/MainViewModel.kt"
+text = main_view_model.read_text(encoding="utf-8")
+launch_marker = "PSLINK_LAUNCH_DISCOVERY_OPT_IN"
+active_on_launch = "\t\tit.active = preferences.discoveryEnabled\n"
+launch_comment = "\t\t// PSLINK_LAUNCH_DISCOVERY_OPT_IN: start native network discovery only after the user enables it.\n"
+if launch_marker not in text:
+    if text.count(active_on_launch) != 1:
+        raise SystemExit("Could not locate the expected automatic discovery startup; upstream source changed.")
+    text = text.replace(active_on_launch, launch_comment, 1)
+    main_view_model.write_text(text, encoding="utf-8")
+
+# A native discovery-provider failure must not prevent the main screen from opening.
+discovery_manager = APP / "src/main/java/com/metallic/chiaki/discovery/DiscoveryManager.kt"
+text = discovery_manager.read_text(encoding="utf-8")
+marker = "PSLINK_DISCOVERY_FAILURE_FALLBACK"
+old = '''\t\t\tcatch(e: CreateError)
+\t\t\t{
+\t\t\t\tLog.e("DiscoveryManager", "Failed to start Discovery Service: $e")
+\t\t\t}
+'''
+if marker not in text:
+    if text.count(old) != 1:
+        raise SystemExit("Could not locate the expected DiscoveryManager error handler; upstream source changed.")
+    new = '''\t\t\tcatch(e: CreateError)
+\t\t\t{
+\t\t\t\tLog.e("DiscoveryManager", "Failed to start Discovery Service: $e")
+\t\t\t\tactive = false
+\t\t\t}
+\t\t\tcatch(e: Exception)
+\t\t\t{
+\t\t\t\tLog.e("DiscoveryManager", "Discovery initialization failed; keeping the app usable without automatic discovery", e)
+\t\t\t\tactive = false
+\t\t\t}
+\t\t\tcatch(e: LinkageError)
+\t\t\t{
+\t\t\t\tLog.e("DiscoveryManager", "Native discovery library unavailable; keeping the app usable without automatic discovery", e)
+\t\t\t\tactive = false
+\t\t\t}
+'''
+    text = text.replace(old, new, 1)
+    text += "\n// " + marker + "\n"
+    discovery_manager.write_text(text, encoding="utf-8")
 
 # --- PS Link PSN OAuth integration (idempotent overlay) ---
 import xml.etree.ElementTree as ET
@@ -369,10 +416,18 @@ if not wrapper_script.is_file():
 (ROOT / "gradlew").write_bytes(wrapper_script.read_bytes())
 (ROOT / "gradlew").chmod(0o755)
 
-print("Prepared Chiaki-NG mobile source, PS Link branding and Gradle wrapper.")
+# Apply the main-branch live game-audio bridge after the pinned upstream source is prepared.
+subprocess.run([sys.executable, str(ROOT / "scripts" / "apply_live_audio_patch.py")], check=True)
+print("Prepared Chiaki-NG mobile source, PS Link branding, live game-audio captions and Gradle wrapper.")
 
 # Apply the additional PS Link live translation, media capture and controls overlay.
 import runpy as _pslink_runpy
 _pslink_feature_overlay = ROOT / "scripts" / "prepare_pslink_upstream.py"
 if _pslink_feature_overlay.is_file():
     _pslink_runpy.run_path(str(_pslink_feature_overlay), run_name="__main__")
+
+# PSLINK_VOICE_ENGINE_EXCLUSIVITY_BOOTSTRAP_V1
+_pslink_voice_coordinator = Path(__file__).resolve().parent / "prepare_pslink_voice_engine_coordinator.py"
+if not _pslink_voice_coordinator.is_file():
+    raise SystemExit(f"Missing PS Link voice-engine coordinator: {_pslink_voice_coordinator}")
+subprocess.run([sys.executable, str(_pslink_voice_coordinator)], check=True)

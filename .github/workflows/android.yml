@@ -120,6 +120,21 @@ jobs:
         id: build_mobile
         run: bash ./gradlew --no-daemon --stacktrace :mobile:assembleDebug
 
+      - name: Smoke test PS Link Mobile launcher on Android emulator
+        if: ${{ steps.build_mobile.outcome == 'success' }}
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
+        with:
+          api-level: 29
+          target: default
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -no-snapshot-save
+          emulator-boot-timeout: 1200
+          disable-animations: true
+          script: bash .github/scripts/smoke-test-mobile.sh
+
       # Build TV independently after a mobile attempt so a phone failure does not
       # hide the separate companion-app result. The job still fails if mobile fails.
       - name: Build PS Link TV APK

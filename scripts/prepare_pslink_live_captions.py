@@ -758,18 +758,41 @@ def patch_stream_activity(src: str) -> str:
     if marker in src:
         return src
 
-    start_anchor = "\t\tpsLinkTranslator?.start(language)\n"
-    start_addition = (
+    scope_setup = (
         '\t\t// PSLINK_LIVE_CAPTION_SCOPE_V1\n'
         '\t\tpsLinkTranslator?.setCaptionScope('
         'getSharedPreferences("pslink_live", MODE_PRIVATE)'
         '.getString("scope", "dialogue").orEmpty())\n'
-        + start_anchor
     )
-    src = replace_once(
-        src, start_anchor, start_addition,
-        "restore caption scope on automatic/manual start"
+    # The audio/OCR mode dispatcher may wrap the old direct start() call. Restore
+    # the saved scope when the OCR start method is entered, which covers both
+    # automatic and manual starts and survives the mode-dispatch wrapper.
+    function_anchor = (
+        "\tprivate fun startPsLinkLiveTranslation(language: String)\n"
+        "\t{\n"
     )
+    if src.count(function_anchor) == 1:
+        src = replace_once(
+            src, function_anchor, function_anchor + scope_setup,
+            "restore caption scope on automatic/manual start"
+        )
+    else:
+        start_pattern = re.compile(r"(?m)^(?P<indent>[ \t]*)psLinkTranslator\?\.start\([^\n]*\)\n")
+        matches = list(start_pattern.finditer(src))
+        if len(matches) != 1:
+            fail(
+                "Cannot locate a unique OCR start method for caption scope restoration "
+                f"(method={src.count(function_anchor)}, direct_start={len(matches)})"
+            )
+        match = matches[0]
+        indent = match.group("indent")
+        addition = (
+            indent + "// PSLINK_LIVE_CAPTION_SCOPE_V1\n"
+            + indent + "psLinkTranslator?.setCaptionScope("
+            + 'getSharedPreferences("pslink_live", MODE_PRIVATE)'
+            + '.getString("scope", "dialogue").orEmpty())\n'
+        )
+        src = src[:match.start()] + addition + src[match.start():]
 
     click_anchor = (
         '\t\tbinding.psLinkControlsButton.setOnClickListener '

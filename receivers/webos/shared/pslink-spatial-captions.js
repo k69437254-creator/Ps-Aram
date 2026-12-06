@@ -130,13 +130,13 @@
     lines.forEach(function (line) {
       var mapped = mapLine(line, rect);
       if (!mapped) return;
+      // PSLINK_AUDIO_CAPTION_FONT_REDUCTION_V1
       var audioCaption = mapped.sourceType === "audio";
       var fitted = audioCaption ? {
         left: rect.left + rect.width * 0.04,
         top: rect.top + rect.height * 0.82,
         width: rect.width * 0.92,
-        height: Math.min(rect.height * 0.16, 108),
-        // PSLINK_AUDIO_CAPTION_FONT_REDUCTION_V1
+        height: Math.min(rect.height * 0.14, 96),
         fontSize: clamp(rect.height * 0.024, 15, 26)
       } : fitCaptionBox(mapped, rect, clamp(rect.width * 0.020, 16, 36));
       if (!fitted) return;

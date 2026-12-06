@@ -25,6 +25,7 @@ FILES=(
   "$ROOT/mobile/src/main/res/layout/pslink_main_layout.xml"
   "$ROOT/mobile/src/main/res/values-ar/strings.xml"
   "$ROOT/scripts/prepare_upstream.py"
+  "$ROOT/scripts/prepare_pslink_voice_engine_coordinator.py"
   "$UPSTREAM/android/app/src/main/java/com/metallic/chiaki/main/MainActivity.kt"
   "$UPSTREAM/android/app/src/main/java/com/metallic/chiaki/discovery/DiscoveryManager.kt"
   "$UPSTREAM/android/app/src/main/java/com/metallic/chiaki/regist/RegistActivity.kt"
@@ -32,6 +33,11 @@ FILES=(
   "$UPSTREAM/android/app/src/main/java/com/metallic/chiaki/stream/StreamActivity.kt"
   "$UPSTREAM/android/app/src/main/java/com/metallic/chiaki/session/StreamSession.kt"
   "$UPSTREAM/android/app/src/main/java/com/metallic/chiaki/session/StreamInput.kt"
+  "$ROOT/mobile/src/main/java/com/pslink/mobile/GameDialogueLexicon.kt"
+  "$ROOT/mobile/src/main/java/com/pslink/mobile/VoiceCaptionController.kt"
+  "$ROOT/scripts/apply_live_audio_patch.py"
+  "$UPSTREAM/android/app/src/main/cpp/chiaki-jni.c"
+  "$UPSTREAM/android/app/src/main/cpp/audio-decoder.c"
 )
 for f in "${FILES[@]}"; do need_file "$f"; done
 
@@ -142,3 +148,70 @@ for marker in ("psnLoginButton", "psnRedirectUrlEditText", "psnExtractAccountBut
         raise SystemExit(f"PS5 WIRING ERROR: Registration UI is missing {marker}")
 print("PSN browser sign-in and Account-ID extraction wiring checks passed.")
 PYPSN
+
+
+# PSLINK_LIVE_AUDIO_WIRING_V1
+python3 - "$ROOT" "$UPSTREAM" <<'PYVOICE'
+from pathlib import Path
+import sys
+root = Path(sys.argv[1])
+upstream = Path(sys.argv[2])
+voice = root / "mobile/src/main/java/com/pslink/mobile/VoiceCaptionController.kt"
+lexicon = root / "mobile/src/main/java/com/pslink/mobile/GameDialogueLexicon.kt"
+manifest = root / "mobile/src/main/AndroidManifest.xml"
+for path in (voice, lexicon, manifest):
+    if not path.is_file():
+        raise SystemExit(f"PS5 WIRING ERROR: missing live-audio source: {path}")
+voice_text = voice.read_text(encoding="utf-8")
+lexicon_text = lexicon.read_text(encoding="utf-8")
+manifest_text = manifest.read_text(encoding="utf-8")
+for snippet, reason in (
+    ("SpeechRecognizer.createOnDeviceSpeechRecognizer", "on-device speech recognizer is not selected"),
+    ("RecognizerIntent.EXTRA_AUDIO_SOURCE", "decoded PCM is not supplied as the recognition source"),
+    ("ArrayBlockingQueue<PcmBlock>(10)", "the PCM bridge is not bounded"),
+    ("TranslateLanguage.ENGLISH", "English source translation is missing"),
+    ("TranslateLanguage.ARABIC", "Arabic target translation is missing"),
+    ("RecognizerIntent.EXTRA_BIASING_STRINGS", "dialogue recognition biasing is missing"),
+):
+    if snippet not in voice_text:
+        raise SystemExit(f"PS5 WIRING ERROR: {reason}")
+if "contextualOverride" not in lexicon_text:
+    raise SystemExit("PS5 WIRING ERROR: American-dialogue context lexicon is missing")
+if "AudioRecord(" in voice_text or "MediaRecorder(" in voice_text:
+    raise SystemExit("PS5 WIRING ERROR: voice translation must not construct a microphone recorder")
+if "android.permission.RECORD_AUDIO" not in manifest_text or "android.speech.RecognitionService" not in manifest_text:
+    raise SystemExit("PS5 WIRING ERROR: speech permission or service-visibility query is missing")
+
+native = upstream / "android/app/src/main/cpp/chiaki-jni.c"
+decoder = upstream / "android/app/src/main/cpp/audio-decoder.c"
+for path, snippets in (
+    (native, ("pslink_audio_frame", "sessionSetAudioCaptureEnabled", "android_chiaki_audio_output_frame(buf, samples_count, session->audio_output)")),
+    (decoder, ("PSLINK_LIVE_AUDIO_CAPTURE_V1", "AttachCurrentThread")),
+):
+    if not path.is_file():
+        raise SystemExit(f"PS5 WIRING ERROR: missing native audio source: {path}")
+    text = path.read_text(encoding="utf-8")
+    for snippet in snippets:
+        if snippet not in text:
+            raise SystemExit(f"PS5 WIRING ERROR: native audio wiring missing '{snippet}' in {path}")
+
+chiaki = upstream / "android/app/src/main/java/com/metallic/chiaki"
+for rel, snippet, reason in (
+    ("lib/Chiaki.kt", "eventAudioFrame", "JNI-to-Kotlin decoded audio callback is missing"),
+    ("session/StreamSession.kt", "audioFrameCallback", "StreamSession audio callback is missing"),
+    ("stream/StreamActivity.kt", "liveDialogueTranslationSwitch", "live dialogue translation UI is not wired"),
+):
+    path = chiaki / rel
+    if not path.is_file() or snippet not in path.read_text(encoding="utf-8"):
+        raise SystemExit(f"PS5 WIRING ERROR: {reason}: {path}")
+stream_activity = upstream / "android/app/src/main/java/com/metallic/chiaki/stream/StreamActivity.kt"
+if not stream_activity.is_file():
+    raise SystemExit("PS5 WIRING ERROR: generated StreamActivity is missing")
+stream_text = stream_activity.read_text(encoding="utf-8")
+for snippet in ("PSLINK_VOICE_ENGINE_EXCLUSIVITY_V1", "stopPsLinkVoiceCaptionForLegacyMode()", "val tvClient = psLinkTvClient"):
+    if snippet not in stream_text:
+        raise SystemExit(f"PS5 WIRING ERROR: shared voice/TV session integration is missing: {snippet}")
+if "voiceTvClient" in stream_text:
+    raise SystemExit("PS5 WIRING ERROR: a second TV WebSocket client would replace the active paired session")
+print("PS Link decoded-PCM speech translation and single-TV-session wiring checks passed.")
+PYVOICE

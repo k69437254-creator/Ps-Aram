@@ -2,23 +2,7 @@ name: Tizen Samsung TV receiver CI
 
 on:
   push:
-    paths:
-      - 'receivers/tizen/**'
-      - 'scripts/build_tizen_wgt.sh'
-      - 'scripts/validate_tizen_ci.py'
-      - 'scripts/validate_tizen_wgt.py'
-      - 'scripts/validate_platform_resources.py'
-      - '.github/workflows/tizen-receiver-ci.yml'
-      - '.github/workflows/tizen-samsung-signed-wgt.yml'
   pull_request:
-    paths:
-      - 'receivers/tizen/**'
-      - 'scripts/build_tizen_wgt.sh'
-      - 'scripts/validate_tizen_ci.py'
-      - 'scripts/validate_tizen_wgt.py'
-      - 'scripts/validate_platform_resources.py'
-      - '.github/workflows/tizen-receiver-ci.yml'
-      - '.github/workflows/tizen-samsung-signed-wgt.yml'
   workflow_dispatch:
 
 permissions:
