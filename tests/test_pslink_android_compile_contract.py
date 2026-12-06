@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from pathlib import Path
+import importlib.util
 import re
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -102,6 +104,111 @@ class AndroidKotlinCompileContractTests(unittest.TestCase):
             gate,
         )
         self.assertIn("python3 tests/test_pslink_android_compile_contract.py", gate)
+
+
+    def test_all_android_modules_use_typed_kotlin_compiler_options(self) -> None:
+        modules = (
+            "mobile/build.gradle.kts",
+            "core/shared/build.gradle.kts",
+            "tv/app/build.gradle.kts",
+            "tv-google/app/build.gradle.kts",
+            "tv-fire/app/build.gradle.kts",
+        )
+        for relative in modules:
+            with self.subTest(module=relative):
+                gradle = self.read(relative)
+                self.assertNotIn("kotlinOptions", gradle)
+                self.assertIn("kotlin {", gradle)
+                self.assertIn("compilerOptions {", gradle)
+                self.assertIn("JvmTarget.JVM_17", gradle)
+                self.assertIn("\n}\n\nkotlin {\n    compilerOptions", gradle)
+
+        mobile = self.read("mobile/build.gradle.kts")
+        self.assertIn('optIn.add("kotlin.ExperimentalUnsignedTypes")', mobile)
+        self.assertNotIn("freeCompilerArgs", mobile)
+
+    def test_mobile_gradle_uses_supported_ndk_and_process_apis(self) -> None:
+        mobile = self.read("mobile/build.gradle.kts")
+        self.assertNotIn("ndkDir == null", mobile)
+        self.assertIn("if (!ndkDir.isDirectory)", mobile)
+        self.assertNotIn("project.exec", mobile)
+        self.assertIn("ProcessBuilder(", mobile)
+        self.assertIn("cargoProcess.waitFor()", mobile)
+        self.assertIn("cargoProcess failed with exit code", mobile)
+
+    def test_google_bootstrap_injects_pcm_after_legacy_cleanup(self) -> None:
+        overlay_path = ROOT / "scripts/prepare_pslink_audio_dialogue.py"
+        spec = importlib.util.spec_from_file_location("pslink_audio_dialogue_overlay_test", overlay_path)
+        self.assertIsNotNone(spec)
+        self.assertIsNotNone(spec.loader)
+        overlay = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(overlay)
+
+        fixture = '''import com.pslink.mobile.VoiceCaptionController
+import com.pslink.mobile.LiveGameTranslator
+import androidx.activity.result.contract.ActivityResultContracts
+
+class StreamActivity {
+\tprivate var psLinkTranslator: LiveGameTranslator? = null
+\tprivate var voiceCaptionController: VoiceCaptionController? = null
+\tprivate var voiceTvReady = false
+\tprivate val voicePermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> }
+\tprivate val unrelatedLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result -> }
+
+\tprivate fun oldControls() {
+\t\tviewModel.session.audioFrameCallback = { frame -> }
+\t\tbinding.liveDialogueTranslationSwitch.setOnCheckedChangeListener { _, checked -> }
+\t\tval wasVoiceTvReady = voiceTvReady
+\t\tif (wasVoiceTvReady) voiceCaptionController?.start()
+\t\telse if (voiceCaptionController != null) voiceCaptionController?.start()
+\t}
+
+\tprivate fun installStreamTools() {
+\t\tviewModel.session.decodedAudioSampleCallback = { data, sampleRate, channels, ptsNs ->
+\t\t\tpsLinkTvClient?.sendAudioSample(data, sampleRate, channels, ptsNs)
+\t\t\tcom.pslink.mobile.capture.ChiakiPcmHlsBridge.publish(data, sampleRate, channels, ptsNs)
+\t\t}
+\t\tbinding.psLinkScreenshotButton.setOnClickListener {
+\t\t}
+\t\tbinding.psLinkLiveOcrButton.setOnClickListener {
+\t\t}
+\t\tpsLinkTranslator?.resume()
+\t\tpsLinkTranslator?.pause()
+\t\tpsLinkTvClient?.close()
+\t}
+
+\tprivate fun requestLiveDialogueTranslation() { }
+\tprivate fun startLiveDialogueTranslation() { }
+\tprivate fun stopPsLinkVoiceCaptionForLegacyMode() { }
+\tprivate fun startPsLinkLiveTranslation(language: String)
+\t{
+\t}
+}
+'''
+        with tempfile.TemporaryDirectory(prefix="pslink-google-pcm-bootstrap-") as tmp:
+            stream = Path(tmp) / "StreamActivity.kt"
+            stream.write_text(fixture, encoding="utf-8")
+            overlay.STREAM = stream
+            overlay.patch_stream_activity()
+            result = stream.read_text(encoding="utf-8")
+            # A second application must be harmless; this models repeated bootstrap runs.
+            overlay.patch_stream_activity()
+            result = stream.read_text(encoding="utf-8")
+
+        offer = overlay.AUDIO_OFFER
+        callback_start = result.find("decodedAudioSampleCallback")
+        self.assertGreaterEqual(callback_start, 0)
+        offer_pos = result.find(offer, callback_start)
+        tv_pos = result.find("psLinkTvClient?.sendAudioSample(data, sampleRate, channels, ptsNs)", callback_start)
+        hls_pos = result.find(overlay.HLS_CALL, callback_start)
+        self.assertEqual(result.count(offer), 1)
+        self.assertLess(callback_start, offer_pos)
+        self.assertLess(offer_pos, tv_pos)
+        self.assertLess(tv_pos, hls_pos)
+        self.assertIn("ActivityResultContracts.StartActivityForResult()", result)
+        self.assertNotIn("VoiceCaptionController", result)
+        self.assertNotIn("voiceCaptionController", result)
+
 
 
 if __name__ == "__main__":

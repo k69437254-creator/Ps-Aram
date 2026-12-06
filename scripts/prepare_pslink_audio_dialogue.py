@@ -177,8 +177,14 @@ def remove_retired_stream_asr(source: str) -> str:
     remaining = [token for token in forbidden if token in source]
     if remaining:
         raise SystemExit("Retired speech cleanup left references in StreamActivity: " + ", ".join(remaining))
-    if "psLinkAudioDialogueTranslator?.offerPcm(" not in source or "decodedAudioSampleCallback" not in source:
-        raise SystemExit("Retired speech cleanup would remove or cannot confirm the Google PCM path")
+    # The native decoded-PCM/HLS callback is installed by the preceding live-TV overlay.
+    # The Google offer is intentionally inserted later by patch_stream_activity().
+    if (
+        "decodedAudioSampleCallback" not in source
+        or "psLinkTvClient?.sendAudioSample(data, sampleRate, channels, ptsNs)" not in source
+        or HLS_CALL not in source
+    ):
+        raise SystemExit("Retired speech cleanup cannot confirm the existing decoded PCM / TV / HLS path")
     if "ActivityResultContracts" not in source:
         raise SystemExit("Retired speech cleanup unexpectedly removed ActivityResultContracts")
     return source
@@ -216,6 +222,14 @@ def patch_stream_activity() -> None:
             tv_index = next(i for i, line in enumerate(lines) if "psLinkTvClient?.sendAudioSample(data, sampleRate, channels, ptsNs)" in line)
             lines.insert(tv_index, offer_line)
             source = "".join(lines)
+
+    # Verify the Google PCM hook was installed exactly once, ahead of TV/HLS forwarding.
+    callback_start = source.find("decodedAudioSampleCallback")
+    offer_pos = source.find(AUDIO_OFFER, callback_start)
+    tv_pos = source.find("psLinkTvClient?.sendAudioSample(data, sampleRate, channels, ptsNs)", callback_start)
+    hls_pos = source.find(HLS_CALL, callback_start)
+    if callback_start < 0 or source.count(AUDIO_OFFER) != 1 or not (callback_start < offer_pos < tv_pos < hls_pos):
+        raise SystemExit("Google PCM offer was not installed exactly once before TV/HLS forwarding")
 
     if "psLinkAudioDialogueTranslator = LiveAudioDialogueTranslator(" not in source:
         audio_setup = '''\t\tpsLinkAudioDialogueTranslator = LiveAudioDialogueTranslator(this, psLinkTvClient,

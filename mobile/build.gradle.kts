@@ -94,10 +94,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-        freeCompilerArgs += "-opt-in=kotlin.ExperimentalUnsignedTypes"
-    }
 
     externalNativeBuild {
         cmake {
@@ -114,6 +110,13 @@ android {
                 "proguard-rules.pro"
             )
         }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        optIn.add("kotlin.ExperimentalUnsignedTypes")
     }
 }
 
@@ -136,8 +139,8 @@ val buildXStreamingNanoRustArm64 =
 
         doLast {
             val ndkDir = android.ndkDirectory
-            if (ndkDir == null || !ndkDir.isDirectory) {
-                throw GradleException("Android NDK directory is not configured.")
+            if (!ndkDir.isDirectory) {
+                throw GradleException("Android NDK directory is not configured: $ndkDir")
             }
 
             val hostTags = listOf(
@@ -168,27 +171,24 @@ val buildXStreamingNanoRustArm64 =
                 throw GradleException("NDK llvm-ar not found: $llvmAr")
             }
 
-            project.exec {
-                workingDir(xstreamingNanoRoot.asFile)
-                commandLine(
-                    "cargo",
-                    "build",
-                    "--locked",
-                    "--release",
-                    "--target",
-                    "aarch64-linux-android"
-                )
-                environment(
-                    "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER",
-                    clang.absolutePath
-                )
-                environment("CC_aarch64_linux_android", clang.absolutePath)
-                environment("AR_aarch64_linux_android", llvmAr.absolutePath)
-                environment(
-                    "RUSTFLAGS",
+            val cargoProcess = ProcessBuilder(
+                "cargo",
+                "build",
+                "--locked",
+                "--release",
+                "--target",
+                "aarch64-linux-android"
+            ).directory(xstreamingNanoRoot.asFile).apply {
+                environment()["CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER"] = clang.absolutePath
+                environment()["CC_aarch64_linux_android"] = clang.absolutePath
+                environment()["AR_aarch64_linux_android"] = llvmAr.absolutePath
+                environment()["RUSTFLAGS"] =
                     "-C link-arg=-Wl,-z,max-page-size=16384 " +
                     "-C link-arg=-Wl,-z,common-page-size=16384"
-                )
+            }.inheritIO().start()
+            val cargoExitCode = cargoProcess.waitFor()
+            if (cargoExitCode != 0) {
+                throw GradleException("XStreaming nano-rs cargoProcess failed with exit code $cargoExitCode")
             }
 
             val builtLibrary = file(
