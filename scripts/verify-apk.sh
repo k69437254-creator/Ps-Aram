@@ -10,6 +10,16 @@ for tool in "$AAPT" "$APKSIGNER" "$ZIPALIGN"; do [[ -x "$tool" ]] || { echo "Mis
 unzip -tqq "$APK"
 BADGING="$("$AAPT" dump badging "$APK")"
 grep -F "package: name='$EXPECTED'" <<<"$BADGING" >/dev/null || { echo "Wrong application ID; expected $EXPECTED" >&2; grep '^package:' <<<"$BADGING" >&2 || true; exit 1; }
+if [[ "$EXPECTED" == "com.pslink.app" ]]; then
+  EXPECTED_LAUNCHER="com.pslink.mobile.PlatformHubActivity"
+  LAUNCHABLE_ACTIVITY="$(awk -F"'" '/^launchable-activity: name=/{print $2; exit}' <<<"$BADGING")"
+  [[ "$LAUNCHABLE_ACTIVITY" == "$EXPECTED_LAUNCHER" ]] || {
+    echo "Mobile APK launcher mismatch; expected $EXPECTED_LAUNCHER, found: ${LAUNCHABLE_ACTIVITY:-<none>}" >&2
+    grep '^launchable-activity:' <<<"$BADGING" >&2 || true
+    exit 1
+  }
+  echo "APK_LAUNCHER_VALIDATION_OK activity=$LAUNCHABLE_ACTIVITY"
+fi
 "$ZIPALIGN" -c -v 4 "$APK"
 "$APKSIGNER" verify --verbose "$APK"
 APK_ENTRIES="$(unzip -Z1 "$APK")"

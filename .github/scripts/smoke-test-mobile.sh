@@ -19,20 +19,29 @@ done
 adb install -r "$APK"
 adb shell am force-stop "$PACKAGE" || true
 adb logcat -c
-# Launch the exported MAIN/LAUNCHER entry point. MainActivity is deliberately non-exported.
-launch_output="$(adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$PACKAGE" 2>&1)" || {
+# Start the exact exported launcher component. The previous package-scoped
+# implicit MAIN/LAUNCHER intent returned ActivityNotFound (-91) on the API 35
+# emulator even though the packaged manifest contains this launcher filter.
+# MainActivity remains deliberately non-exported and must never be started here.
+launch_output="$(adb shell am start -W -n "$PACKAGE/$LAUNCHER" 2>&1)" || {
   echo "$launch_output" >&2
-  echo "Launcher activity could not be started." >&2
+  echo "Exported PlatformHubActivity could not be started." >&2
   adb logcat -d -v time >&2 || true
   exit 1
 }
+if grep -Eq '^Error:' <<<"$launch_output" || ! grep -Fq "$LAUNCHER" <<<"$launch_output"; then
+  echo "$launch_output" >&2
+  echo "Android did not confirm the exported launcher component." >&2
+  adb logcat -d -v time >&2 || true
+  exit 1
+fi
 echo "$launch_output"
 visible=0
 last_activities=""
 for _ in $(seq 1 30); do
   last_activities="$(adb shell dumpsys activity activities 2>/dev/null || true)"
-  if grep -Fq "$PACKAGE/$LAUNCHER" <<<"$last_activities" &&
-     grep -Eq 'mResumedActivity|topResumedActivity' <<<"$last_activities"; then
+  resumed_activities="$(grep -E 'mResumedActivity|topResumedActivity' <<<"$last_activities" || true)"
+  if grep -Fq "$PACKAGE/$LAUNCHER" <<<"$resumed_activities"; then
     visible=1
     break
   fi
