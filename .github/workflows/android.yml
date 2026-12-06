@@ -70,17 +70,7 @@ jobs:
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -no-snapshot-save
           emulator-boot-timeout: 1200
           disable-animations: true
-          script: |
-            set -eu
-            adb install -r mobile/build/outputs/apk/debug/mobile-debug.apk
-            adb logcat -c
-            adb shell am start -W -n com.pslink.app/com.metallic.chiaki.main.MainActivity
-            sleep 8
-            if ! adb shell dumpsys activity activities | grep -Fq 'com.pslink.app/com.metallic.chiaki.main.MainActivity'; then
-              echo 'Launcher did not remain active; Android logcat follows:'
-              adb logcat -d -v time
-              exit 1
-            fi
+          script: bash .github/scripts/smoke-test-mobile.sh
 
       # Build TV independently after a mobile attempt so a phone failure does not
       # hide the separate companion-app result. The job still fails if mobile fails.
