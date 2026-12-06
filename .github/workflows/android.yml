@@ -57,6 +57,28 @@ jobs:
         id: build_mobile
         run: bash ./gradlew --no-daemon --stacktrace :mobile:assembleDebug
 
+      - name: Smoke test PS Link Mobile launcher on Android emulator
+        if: ${{ steps.build_mobile.outcome == 'success' }}
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -no-audio -no-boot-anim
+          disable-animations: true
+          script: |
+            set -eu
+            adb install -r mobile/build/outputs/apk/debug/mobile-debug.apk
+            adb logcat -c
+            adb shell am start -W -n com.pslink.app/com.metallic.chiaki.main.MainActivity
+            sleep 8
+            if ! adb shell dumpsys activity activities | grep -Fq 'com.pslink.app/com.metallic.chiaki.main.MainActivity'; then
+              echo 'Launcher did not remain active; Android logcat follows:'
+              adb logcat -d -v time
+              exit 1
+            fi
+
       # Build TV independently after a mobile attempt so a phone failure does not
       # hide the separate companion-app result. The job still fails if mobile fails.
       - name: Build PS Link TV APK
