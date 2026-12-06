@@ -13,6 +13,9 @@ required = [
     "mobile/src/main/AndroidManifest.xml",
     "mobile/src/main/java/com/pslink/mobile/TranslationActivity.kt",
     "mobile/src/main/java/com/pslink/mobile/TvSubtitleClient.kt",
+    "mobile/src/main/java/com/pslink/mobile/GameDialogueLexicon.kt",
+    "mobile/src/main/java/com/pslink/mobile/VoiceCaptionController.kt",
+    "mobile/src/test/java/com/pslink/mobile/GameDialogueLexiconTest.kt",
     "mobile/src/main/res/layout/activity_translation.xml",
     "mobile/src/main/res/layout/pslink_main_layout.xml",
     "mobile/src/main/res/values-ar/strings.xml",
@@ -27,6 +30,8 @@ required = [
     "tv/app/src/main/res/layout/activity_tv_receiver.xml",
     "scripts/bootstrap.sh",
     "scripts/prepare_upstream.py",
+    "scripts/apply_live_audio_patch.py",
+    "LIVE_AUDIO_TRANSLATION_AR.md",
     "scripts/check-source.sh",
     "scripts/check-ps5-wiring.sh",
     ".github/workflows/android.yml",
@@ -66,6 +71,8 @@ if 'android:name=".TvReceiverActivity"' not in tv_manifest:
     raise SystemExit("TV manifest is missing TvReceiverActivity")
 if 'android:allowBackup="false"' not in mobile_manifest:
     raise SystemExit("Mobile manifest must disable Auto Backup for Remote Play registration material")
+if "android.permission.RECORD_AUDIO" not in mobile_manifest or "android.speech.RecognitionService" not in mobile_manifest:
+    raise SystemExit("Live speech recognition permission/query is missing")
 
 bootstrap = (ROOT / "scripts/bootstrap.sh").read_text(encoding="utf-8")
 if "43728af2e639fecb8a7af1cd68c29820a40de973" not in bootstrap:
@@ -88,6 +95,13 @@ main_layout = (ROOT / "mobile/src/main/res/layout/pslink_main_layout.xml").read_
 for binding_id in ("translationDashboardButton", "floatingActionButton", "floatingActionButtonDial", "hostsRecyclerView"):
     if f"@+id/{binding_id}" not in main_layout:
         raise SystemExit(f"Mobile home layout is missing required binding id: {binding_id}")
+voice = (ROOT / "mobile/src/main/java/com/pslink/mobile/VoiceCaptionController.kt").read_text(encoding="utf-8")
+if "SpeechRecognizer.createOnDeviceSpeechRecognizer" not in voice or "RecognizerIntent.EXTRA_AUDIO_SOURCE" not in voice:
+    raise SystemExit("Live game-audio speech recognition source is missing")
+if "createSpeechRecognizer(" in voice:
+    raise SystemExit("Do not add a generic/cloud speech-recognition fallback")
+if "ArrayBlockingQueue<PcmBlock>(10)" not in voice:
+    raise SystemExit("PCM audio queue must remain bounded")
 protocol = (ROOT / "core/shared/src/main/java/com/pslink/core/PsLinkProtocol.kt").read_text(encoding="utf-8")
 if '.take(4000)' not in protocol:
     raise SystemExit("Subtitle packet inbound length guard is missing")

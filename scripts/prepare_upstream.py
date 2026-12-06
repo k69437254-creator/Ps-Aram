@@ -2,6 +2,7 @@
 """Apply the PS Link branding bridge to the pinned, untouched Chiaki-NG checkout."""
 from pathlib import Path
 import sys
+import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 UPSTREAM = ROOT / "third_party" / "chiaki-ng"
@@ -89,4 +90,5 @@ if not wrapper_script.is_file():
 (ROOT / "gradlew").write_bytes(wrapper_script.read_bytes())
 (ROOT / "gradlew").chmod(0o755)
 
-print("Prepared Chiaki-NG mobile source, PS Link branding and Gradle wrapper.")
+subprocess.run([sys.executable, str(ROOT / "scripts" / "apply_live_audio_patch.py")], check=True)
+print("Prepared Chiaki-NG mobile source, PS Link branding, live game-audio captions and Gradle wrapper.")

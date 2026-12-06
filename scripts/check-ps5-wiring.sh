@@ -21,6 +21,9 @@ FILES=(
   "$ROOT/mobile/build.gradle.kts"
   "$ROOT/mobile/src/main/AndroidManifest.xml"
   "$ROOT/mobile/src/main/java/com/pslink/mobile/TranslationActivity.kt"
+  "$ROOT/mobile/src/main/java/com/pslink/mobile/GameDialogueLexicon.kt"
+  "$ROOT/mobile/src/main/java/com/pslink/mobile/VoiceCaptionController.kt"
+  "$ROOT/scripts/apply_live_audio_patch.py"
   "$ROOT/mobile/src/main/res/layout/pslink_main_layout.xml"
   "$ROOT/mobile/src/main/res/values-ar/strings.xml"
   "$ROOT/scripts/prepare_upstream.py"
@@ -31,6 +34,8 @@ FILES=(
   "$UPSTREAM/android/app/src/main/java/com/metallic/chiaki/stream/StreamActivity.kt"
   "$UPSTREAM/android/app/src/main/java/com/metallic/chiaki/session/StreamSession.kt"
   "$UPSTREAM/android/app/src/main/java/com/metallic/chiaki/session/StreamInput.kt"
+  "$UPSTREAM/android/app/src/main/cpp/chiaki-jni.c"
+  "$UPSTREAM/android/app/src/main/cpp/audio-decoder.c"
 )
 for f in "${FILES[@]}"; do need_file "$f"; done
 
@@ -110,6 +115,43 @@ if "import com.google.mlkit.common.model.DownloadConditions" not in translation:
     raise SystemExit("PS5 WIRING ERROR: DownloadConditions import is not the ML Kit common.model type")
 if "import com.google.mlkit.nl.translate.DownloadConditions" in translation:
     raise SystemExit("PS5 WIRING ERROR: obsolete DownloadConditions import remains")
+
+# Live dialogue translation must start from Chiaki-decoded PCM, not screenshots or OCR.
+voice = (root / "mobile/src/main/java/com/pslink/mobile/VoiceCaptionController.kt").read_text(encoding="utf-8")
+lexicon = (root / "mobile/src/main/java/com/pslink/mobile/GameDialogueLexicon.kt").read_text(encoding="utf-8")
+for snippet, reason in (
+    ("SpeechRecognizer.createOnDeviceSpeechRecognizer", "On-device speech recognizer is not selected"),
+    ("RecognizerIntent.EXTRA_AUDIO_SOURCE", "Custom decoded-PCM source is not connected"),
+    ("ArrayBlockingQueue<PcmBlock>(10)", "Audio bridge queue is not bounded"),
+    ("TranslateLanguage.ENGLISH", "Google ML Kit English source translation is missing"),
+    ("TranslateLanguage.ARABIC", "Google ML Kit Arabic target translation is missing"),
+):
+    if snippet not in voice:
+        raise SystemExit(f"PS5 WIRING ERROR: {reason}")
+if "contextualOverride" not in lexicon:
+    raise SystemExit("PS5 WIRING ERROR: American dialogue context lexicon is missing")
+if "AudioRecord(" in voice or "MediaRecorder(" in voice:
+    raise SystemExit("Live voice pipeline must not create a microphone recorder")
+if "RecognizerIntent.EXTRA_BIASING_STRINGS" not in voice:
+    raise SystemExit("American-dialogue recognition biasing strings are missing")
+manifest = (root / "mobile/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+if "android.permission.RECORD_AUDIO" not in manifest or "android.speech.RecognitionService" not in manifest:
+    raise SystemExit("Live speech recognition permission or package-visibility query is missing")
+
+# The generated upstream checkout must tap the decoded Chiaki PCM callback and retain Oboe playback.
+up_native = root / "third_party/chiaki-ng/android/app/src/main/cpp/chiaki-jni.c"
+up_decoder = root / "third_party/chiaki-ng/android/app/src/main/cpp/audio-decoder.c"
+up_kotlin = root / "third_party/chiaki-ng/android/app/src/main/java/com/metallic/chiaki/lib/Chiaki.kt"
+up_session = root / "third_party/chiaki-ng/android/app/src/main/java/com/metallic/chiaki/session/StreamSession.kt"
+up_stream = root / "third_party/chiaki-ng/android/app/src/main/java/com/metallic/chiaki/stream/StreamActivity.kt"
+require(up_native, "pslink_audio_frame", "Native decoded audio frame tap is missing")
+require(up_native, "sessionSetAudioCaptureEnabled", "Native audio capture gate is missing")
+require(up_native, "android_chiaki_audio_output_frame(buf, samples_count, session->audio_output)", "Original game audio playback path is not preserved")
+require(up_decoder, "PSLINK_LIVE_AUDIO_CAPTURE_V1", "JNI audio decoder thread attachment is missing")
+require(up_decoder, "AttachCurrentThread", "Native audio callback thread is not attached to JNI")
+require(up_kotlin, "eventAudioFrame", "JNI-to-Kotlin decoded audio bridge is missing")
+require(up_session, "audioFrameCallback", "StreamSession audio frame callback is missing")
+require(up_stream, "liveDialogueTranslationSwitch", "Live dialogue translation switch is not wired in Remote Play")
 
 # Prevent Android Auto Backup from copying registered Remote Play keys to a cloud backup.
 if 'android:allowBackup="false"' not in manifest:
