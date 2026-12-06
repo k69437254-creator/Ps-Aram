@@ -75,6 +75,18 @@ for permission in ("android.permission.INTERNET", "android.permission.ACCESS_NET
     if permission not in manifest:
         raise SystemExit(f"PS5 WIRING ERROR: Missing permission {permission}")
 
+# CoordinatorLayout resolves behavior names from the installed application package;
+# the Chiaki classes live in com.metallic.chiaki.main, so require fully qualified names.
+layout = root / "mobile/src/main/res/layout/pslink_main_layout.xml"
+for behavior in (
+    "FloatingActionButtonBackgroundBehavior",
+    "FloatingActionButtonSpeedDialBehavior",
+):
+    qualified = f"com.metallic.chiaki.main.{behavior}"
+    require(layout, f'app:layout_behavior="{qualified}"', f"CoordinatorLayout behavior must use its actual package: {qualified}")
+    behavior_source = up / "main" / f"{behavior}.kt"
+    require(behavior_source, f"class {behavior}", f"CoordinatorLayout behavior class is missing: {behavior}")
+
 # Home dashboard button must enter the PS Link translation module without replacing Chiaki's host list.
 main = up / "main/MainActivity.kt"
 require(main, "binding.translationDashboardButton.setOnClickListener", "Translation dashboard button is not wired")
