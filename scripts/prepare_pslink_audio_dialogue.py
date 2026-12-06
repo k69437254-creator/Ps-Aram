@@ -185,8 +185,8 @@ def remove_retired_stream_asr(source: str) -> str:
         or HLS_CALL not in source
     ):
         raise SystemExit("Retired speech cleanup cannot confirm the existing decoded PCM / TV / HLS path")
-    if "ActivityResultContracts" not in source:
-        raise SystemExit("Retired speech cleanup unexpectedly removed ActivityResultContracts")
+    # ActivityResultContracts belongs to the optional MediaProjection path, not audio ASR.
+    # The native Chiaki recorder intentionally removes that legacy import, so its absence is valid.
     return source
 
 def patch_stream_activity() -> None:

@@ -211,5 +211,31 @@ class StreamActivity {
 
 
 
+    def test_google_retired_asr_cleanup_allows_native_recorder_without_activity_result_contracts(self) -> None:
+        overlay_path = ROOT / "scripts/prepare_pslink_audio_dialogue.py"
+        spec = importlib.util.spec_from_file_location("pslink_audio_dialogue_native_recorder_test", overlay_path)
+        self.assertIsNotNone(spec)
+        self.assertIsNotNone(spec.loader)
+        overlay = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(overlay)
+
+        # The native Chiaki recorder removes the legacy MediaProjection / ActivityResultContracts path.
+        # Audio ASR only requires the decoded PCM callback and its TV/HLS forwarding path.
+        fixture = """class StreamActivity {
+\tprivate fun attachNativePcmCallback() {
+\t\tviewModel.session.decodedAudioSampleCallback = { data, sampleRate, channels, ptsNs ->
+\t\t\tpsLinkTvClient?.sendAudioSample(data, sampleRate, channels, ptsNs)
+\t\t\tcom.pslink.mobile.capture.ChiakiPcmHlsBridge.publish(data, sampleRate, channels, ptsNs)
+\t\t}
+\t}
+}
+"""
+        cleaned = overlay.remove_retired_stream_asr(fixture)
+        self.assertNotIn("ActivityResultContracts", cleaned)
+        self.assertIn("decodedAudioSampleCallback", cleaned)
+        self.assertIn("psLinkTvClient?.sendAudioSample(data, sampleRate, channels, ptsNs)", cleaned)
+        self.assertIn(overlay.HLS_CALL, cleaned)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
