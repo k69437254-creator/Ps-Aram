@@ -86,6 +86,8 @@ require(main, "ConnectInfo(host.isPS5", "Saved host credentials are not passed i
 discovery = up / "discovery/DiscoveryManager.kt"
 require(discovery, 'InetSocketAddress("255.255.255.255", PORT)', "Local PlayStation discovery broadcast is missing")
 require(discovery, "DiscoveryService.wakeup", "PS5 wake-up path is missing")
+require(discovery, "PSLINK_DISCOVERY_FAILURE_FALLBACK", "Discovery initialization failure must not crash the launcher")
+require(discovery, "Native discovery library unavailable", "Missing native discovery library is not handled safely")
 registration = up / "regist/RegistActivity.kt"
 require(registration, "private const val PIN_LENGTH = 8", "PS5 8-digit Link Device code validation is missing")
 require(registration, "ConsoleVersion.PS5", "PS5 registration option/default is missing")

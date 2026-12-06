@@ -75,6 +75,38 @@ if "binding.translationDashboardButton.setOnClickListener" not in text:
     text = text.replace(needle, addition, 1)
 main_activity.write_text(text, encoding="utf-8")
 
+# A native discovery-provider failure must not prevent the main screen from opening.
+discovery_manager = APP / "src/main/java/com/metallic/chiaki/discovery/DiscoveryManager.kt"
+text = discovery_manager.read_text(encoding="utf-8")
+marker = "PSLINK_DISCOVERY_FAILURE_FALLBACK"
+old = '''\t\t\tcatch(e: CreateError)
+\t\t\t{
+\t\t\t\tLog.e("DiscoveryManager", "Failed to start Discovery Service: $e")
+\t\t\t}
+'''
+if marker not in text:
+    if text.count(old) != 1:
+        raise SystemExit("Could not locate the expected DiscoveryManager error handler; upstream source changed.")
+    new = '''\t\t\tcatch(e: CreateError)
+\t\t\t{
+\t\t\t\tLog.e("DiscoveryManager", "Failed to start Discovery Service: $e")
+\t\t\t\tactive = false
+\t\t\t}
+\t\t\tcatch(e: Exception)
+\t\t\t{
+\t\t\t\tLog.e("DiscoveryManager", "Discovery initialization failed; keeping the app usable without automatic discovery", e)
+\t\t\t\tactive = false
+\t\t\t}
+\t\t\tcatch(e: LinkageError)
+\t\t\t{
+\t\t\t\tLog.e("DiscoveryManager", "Native discovery library unavailable; keeping the app usable without automatic discovery", e)
+\t\t\t\tactive = false
+\t\t\t}
+'''
+    text = text.replace(old, new, 1)
+    text += "\n// " + marker + "\n"
+    discovery_manager.write_text(text, encoding="utf-8")
+
 # Copy the upstream Gradle wrapper into the single-root project after source checkout.
 wrapper_src = UPSTREAM / "android" / "gradle" / "wrapper"
 wrapper_dst = ROOT / "gradle" / "wrapper"
