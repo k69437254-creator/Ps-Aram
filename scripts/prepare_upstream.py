@@ -75,6 +75,19 @@ if "binding.translationDashboardButton.setOnClickListener" not in text:
     text = text.replace(needle, addition, 1)
 main_activity.write_text(text, encoding="utf-8")
 
+# Never start Chiaki's native UDP discovery while constructing the launcher ViewModel.
+# Users can still enable discovery explicitly from the discovery menu after launch.
+main_view_model = APP / "src/main/java/com/metallic/chiaki/main/MainViewModel.kt"
+text = main_view_model.read_text(encoding="utf-8")
+launch_marker = "PSLINK_LAUNCH_DISCOVERY_OPT_IN"
+active_on_launch = "\t\tit.active = preferences.discoveryEnabled\n"
+launch_comment = "\t\t// PSLINK_LAUNCH_DISCOVERY_OPT_IN: start native network discovery only after the user enables it.\n"
+if launch_marker not in text:
+    if text.count(active_on_launch) != 1:
+        raise SystemExit("Could not locate the expected automatic discovery startup; upstream source changed.")
+    text = text.replace(active_on_launch, launch_comment, 1)
+    main_view_model.write_text(text, encoding="utf-8")
+
 # A native discovery-provider failure must not prevent the main screen from opening.
 discovery_manager = APP / "src/main/java/com/metallic/chiaki/discovery/DiscoveryManager.kt"
 text = discovery_manager.read_text(encoding="utf-8")

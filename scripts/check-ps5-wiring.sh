@@ -81,6 +81,10 @@ require(main, "binding.translationDashboardButton.setOnClickListener", "Translat
 require(main, "RegistActivity::class.java", "PS5 registration screen is not wired")
 require(main, "StreamActivity::class.java", "Remote Play stream screen is not wired")
 require(main, "ConnectInfo(host.isPS5", "Saved host credentials are not passed into the stream session")
+main_view_model = up / "main/MainViewModel.kt"
+require(main_view_model, "PSLINK_LAUNCH_DISCOVERY_OPT_IN", "Native discovery must remain opt-in at launcher startup")
+if "it.active = preferences.discoveryEnabled" in main_view_model.read_text(encoding="utf-8"):
+    raise SystemExit("PS5 WIRING ERROR: launcher still starts native network discovery automatically")
 
 # Discovery, PS5 registration and credential persistence.
 discovery = up / "discovery/DiscoveryManager.kt"
