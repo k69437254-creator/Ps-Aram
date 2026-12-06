@@ -417,7 +417,7 @@ if not wrapper_script.is_file():
 (ROOT / "gradlew").chmod(0o755)
 
 # Apply the main-branch live game-audio bridge after the pinned upstream source is prepared.
-subprocess.run([sys.executable, str(ROOT / "scripts" / "apply_live_audio_patch.py")], check=True)
+# Decoded Chiaki PCM is exposed by the PS-Link live-TV overlay; no legacy ASR patch is installed.
 print("Prepared Chiaki-NG mobile source, PS Link branding, live game-audio captions and Gradle wrapper.")
 
 # Apply the additional PS Link live translation, media capture and controls overlay.
@@ -425,9 +425,3 @@ import runpy as _pslink_runpy
 _pslink_feature_overlay = ROOT / "scripts" / "prepare_pslink_upstream.py"
 if _pslink_feature_overlay.is_file():
     _pslink_runpy.run_path(str(_pslink_feature_overlay), run_name="__main__")
-
-# PSLINK_VOICE_ENGINE_EXCLUSIVITY_BOOTSTRAP_V1
-_pslink_voice_coordinator = Path(__file__).resolve().parent / "prepare_pslink_voice_engine_coordinator.py"
-if not _pslink_voice_coordinator.is_file():
-    raise SystemExit(f"Missing PS Link voice-engine coordinator: {_pslink_voice_coordinator}")
-subprocess.run([sys.executable, str(_pslink_voice_coordinator)], check=True)

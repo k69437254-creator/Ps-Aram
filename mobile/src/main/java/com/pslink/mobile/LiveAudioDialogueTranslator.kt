@@ -84,7 +84,7 @@ class LiveAudioDialogueTranslator(
 
     val isRunning: Boolean get() = running.get()
 
-    // PSLINK_AUDIO_MODEL_PRELOAD_V2: download and validate the Moonshine Medium Streaming model.
+    // PSLINK_AUDIO_MODEL_PRELOAD_V2: download and validate the Google ML Kit Speech Recognition Basic model.
     fun prepareAssets(onFinished: (Boolean) -> Unit = {}) {
         if (closed.get() || running.get() || !preparing.compareAndSet(false, true)) return
         try {
@@ -92,8 +92,8 @@ class LiveAudioDialogueTranslator(
                 var translator: Translator? = null
                 var failure: Exception? = null
                 try {
-                    emitStatus("جارٍ تجهيز محرك Moonshine Medium Streaming…")
-                    MoonshineMediumStreamingAsr.ensureModelDownloaded(appContext) { message ->
+                    emitStatus("جارٍ تجهيز Google ML Kit Speech Recognition Basic…")
+                    GoogleMlKitStreamingAsr.ensureModelDownloaded(appContext) { message ->
                         emitStatus(message)
                     }
 
@@ -115,10 +115,10 @@ class LiveAudioDialogueTranslator(
                         emitStatus("جارٍ تنزيل نموذج الترجمة العربية للاستخدام دون إنترنت…")
                         ensureTranslationModel(translator)
                     }
-                    emitStatus("اكتمل تجهيز Moonshine Medium والترجمة العربية.")
+                    emitStatus("اكتمل تجهيز نموذج Google الصوتي والترجمة العربية.")
                 } catch (error: LinkageError) {
                     failure = IllegalStateException(
-                        "مكتبة Moonshine الأصلية غير متاحة لمعمارية هذا الجهاز أو تعذر تحميلها",
+                        "تعذر تهيئة محرك Google ML Kit Speech Recognition على هذا الجهاز",
                         error
                     )
                 } catch (error: Exception) {
@@ -195,6 +195,7 @@ class LiveAudioDialogueTranslator(
         queue.clear()
         audioDiscontinuity.set(false)
         translationEpoch.incrementAndGet()
+        clearDialogueContext()
         clearCaptions()
     }
 
@@ -208,6 +209,7 @@ class LiveAudioDialogueTranslator(
         audioDiscontinuity.set(false)
         streamGeneration.incrementAndGet()
         translationEpoch.incrementAndGet()
+        clearDialogueContext()
         val workerId = activeWorkerId.get()
         running.set(false)
         clearCaptions()
@@ -228,8 +230,17 @@ class LiveAudioDialogueTranslator(
 
     private data class TranslationRequest(
         val text: String,
-        val generation: Long
+        val generation: Long,
+        val previousDialogue: List<String>
     )
+
+    // PSLINK_AMERICAN_DIALOGUE_CONTEXT_V1: bounded context for reviewed idiom disambiguation.
+    private val dialogueContextLock = Any()
+    private val dialogueContext = java.util.ArrayDeque<String>()
+
+    private fun clearDialogueContext() {
+        synchronized(dialogueContextLock) { dialogueContext.clear() }
+    }
 
     // PSLINK_AUDIO_TRANSLATION_SESSION_V3: completed utterances only; partial ASR hypotheses never enter ML Kit.
     private inner class TranslationSession(
@@ -273,7 +284,13 @@ class LiveAudioDialogueTranslator(
             lastFinalText = clean
             lastFinalAtMs = now
 
-            finals.offerLast(TranslationRequest(clean, generation))
+            val previousDialogue = synchronized(dialogueContextLock) {
+                val snapshot = dialogueContext.toList()
+                dialogueContext.addLast(clean)
+                while (dialogueContext.size > MAX_DIALOGUE_CONTEXT) dialogueContext.removeFirst()
+                snapshot
+            }
+            finals.offerLast(TranslationRequest(clean, generation, previousDialogue))
             pump()
         }
 
@@ -293,9 +310,22 @@ class LiveAudioDialogueTranslator(
                         return@execute
                     }
 
-                    // Translate only a completed, context-assembled utterance.
-                    // PSLINK_NO_PROFANITY_REDACTION_V1: pass recognized ASR text to ML Kit unchanged.
+                    // PSLINK_AMERICAN_CONTEXT_DICTIONARY_V1: only reviewed exact/contextual matches override Google text translation.
+                    val contextualArabic = GameDialogueLexicon.contextualOverride(
+                        request.text,
+                        request.previousDialogue
+                    )
+                    if (!contextualArabic.isNullOrBlank()) {
+                        publishTranslatedCaption(request.text, contextualArabic, clearAfter = true)
+                        emitStatus("فسّر قاموس PS-Link تعبيرًا أمريكيًا معروفًا.")
+                        pumping.set(false)
+                        pump()
+                        return@execute
+                    }
+
+                    // Unmatched recognized text is translated by Google ML Kit without forced rewriting.
                     val translationTask = try {
+                        // PSLINK_NO_PROFANITY_REDACTION_V1: pass the recognized source utterance to Google ML Kit unchanged; do not apply app-level profanity redaction.
                         translator.translate(request.text)
                     } catch (error: Exception) {
                         emitTranslationError(error, request)
@@ -344,7 +374,7 @@ class LiveAudioDialogueTranslator(
     }
 
     private fun runRecognition(workerId: Long) {
-        var asr: MoonshineMediumStreamingAsr? = null
+        var asr: GoogleMlKitStreamingAsr? = null
         var translator: Translator? = null
         var translationSession: TranslationSession? = null
         var failure: Exception? = null
@@ -355,10 +385,10 @@ class LiveAudioDialogueTranslator(
         var currentGeneration = -1L
 
         try {
-            emitStatus("جارٍ تحميل نموذج Moonshine Medium Streaming…")
+            emitStatus("جارٍ تحميل نموذج Google ML Kit Speech Recognition Basic…")
             if (!isWorkerActive(workerId)) return
 
-            asr = MoonshineMediumStreamingAsr(
+            asr = GoogleMlKitStreamingAsr(
                 appContext,
                 onFinalText = { recognizedText ->
                     val rawText = recognizedText.trim()
@@ -371,7 +401,7 @@ class LiveAudioDialogueTranslator(
                         recognizedSegments.offer(item)
                         val phraseNumber = recognizedPhraseCount.incrementAndGet()
                         if (phraseNumber == 1L || phraseNumber % 10L == 0L) {
-                            emitStatus("تعرّف Moonshine على جملة حوار إنجليزية ($phraseNumber)؛ جارٍ ترجمتها…")
+                            emitStatus("تعرّف Google ML Kit على جملة حوار إنجليزية ($phraseNumber)؛ جارٍ ترجمتها…")
                         }
                     }
                 },
@@ -384,7 +414,7 @@ class LiveAudioDialogueTranslator(
                 onStatus = { message -> emitStatus(message) },
                 onError = { error ->
                     if (isWorkerActive(workerId)) {
-                        emitStatus("خطأ في تعرف Moonshine على الصوت: ${error.message ?: "خطأ غير معروف"}")
+                        emitStatus("خطأ في تعرف Google ML Kit على الصوت: ${error.message ?: "خطأ غير معروف"}")
                     }
                 }
             )
@@ -404,9 +434,9 @@ class LiveAudioDialogueTranslator(
             lastFinalText = ""
             lastFinalAtMs = 0L
             emitStatus(if (firstPcmReported.get()) {
-                "تم استقبال صوت اللعبة؛ Moonshine Medium يحلل الحوار الإنجليزي محلياً"
+                "تم استقبال صوت اللعبة؛ Google ML Kit Speech Recognition Basic يحلل الحوار الإنجليزي محلياً"
             } else {
-                "Moonshine Medium جاهز؛ بانتظار صوت اللعبة المفكوك من Chiaki…"
+                "Google ML Kit Speech Recognition Basic جاهز؛ بانتظار صوت اللعبة المفكوك من Chiaki…"
             })
 
             var pendingUtterance = ""
@@ -436,6 +466,7 @@ class LiveAudioDialogueTranslator(
                     recognizedSegments.clear()
                     resampler.reset()
                     pendingUtterance = ""
+                    clearDialogueContext()
                     pendingUtteranceAtMs = 0L
                     lastPartialActivityAtMs.set(0L)
                     lastFinalText = ""
@@ -445,12 +476,13 @@ class LiveAudioDialogueTranslator(
 
                 if (chunk != null && chunk.generation != currentGeneration) {
                     if (currentGeneration >= 0L) {
-                        // Reset Moonshine so PCM from different pause/session generations cannot join.
+                        // Reset Google recognition so PCM from different pause/session generations cannot join.
                         asr.resetStream()
                     }
                     recognizedSegments.clear()
                     resampler.reset()
                     pendingUtterance = ""
+                    clearDialogueContext()
                     pendingUtteranceAtMs = 0L
                     lastPartialActivityAtMs.set(0L)
                     lastFinalText = ""
@@ -461,7 +493,7 @@ class LiveAudioDialogueTranslator(
                 if (chunk != null) {
                     val mono16kPcm = resampler.convert(chunk.bytes, chunk.sampleRate, chunk.channels)
                     if (mono16kPcm.isNotEmpty()) {
-                        // Moonshine expects normalized mono float PCM; the helper converts signed 16-bit LE.
+                        // Google ML Kit expects raw mono PCM16; the helper converts signed 16-bit LE.
                         asr.addPcm16Le(mono16kPcm, TARGET_SAMPLE_RATE)
                     }
                 }
@@ -502,7 +534,7 @@ class LiveAudioDialogueTranslator(
             Thread.currentThread().interrupt()
         } catch (error: LinkageError) {
             failure = IllegalStateException(
-                "مكتبة Moonshine الأصلية غير متاحة لمعمارية هذا الجهاز أو تعذر تحميلها",
+                "تعذر تهيئة محرك Google ML Kit Speech Recognition على هذا الجهاز",
                 error
             )
         } catch (error: Exception) {
@@ -534,7 +566,7 @@ class LiveAudioDialogueTranslator(
     private fun isWorkerActive(workerId: Long): Boolean =
         running.get() && activeWorkerId.get() == workerId && !closed.get()
 
-    // PSLINK_AUDIO_SENTENCE_COALESCER_V4: merge final Moonshine lines without duplicate boundary words.
+    // PSLINK_AUDIO_SENTENCE_COALESCER_V4: merge final Google ML Kit lines without duplicate boundary words.
     private fun isSentenceTerminated(text: String): Boolean {
         val value = text.trim().trimEnd('\"', '”', '’', ')', ']', '}')
         val terminal = value.lastOrNull()
@@ -797,5 +829,6 @@ class LiveAudioDialogueTranslator(
         private const val DUPLICATE_WINDOW_MS = 1_200L
         private const val SENTENCE_QUIET_WINDOW_MS = 420L
         private const val MAX_AUDIO_CAPTION_HISTORY = 3
+        private const val MAX_DIALOGUE_CONTEXT = 5
     }
 }

@@ -10,12 +10,20 @@ class GameDialogueLexiconTest {
         assertEquals("عندك مشكلة معي؟", GameDialogueLexicon.contextualOverride("You got beef with me?", emptyList()))
     }
 
-    @Test fun ambiguousSingleWordNeedsContext() {
-        assertNull(GameDialogueLexicon.contextualOverride("sick", emptyList()))
-        assertEquals("مذهل!", GameDialogueLexicon.contextualOverride("sick", listOf("That was a great move")))
+    @Test fun commonStreetPhrasesAndProfanityKeepTheirForce() {
+        assertEquals("تبًا لك، ابتعد عني!", GameDialogueLexicon.contextualOverride("Fuck off", emptyList()))
+        assertEquals("ابن العاهرة!", GameDialogueLexicon.contextualOverride("Son of a bitch", emptyList()))
+        assertEquals("إنه كمين!", GameDialogueLexicon.contextualOverride("It's a setup", emptyList()))
     }
 
-    @Test fun unmatchedPhraseIsNotForceRewritten() {
+    @Test fun ambiguousSingleWordNeedsPriorDialogueContext() {
+        assertNull(GameDialogueLexicon.contextualOverride("sick", emptyList()))
+        assertEquals("مذهل!", GameDialogueLexicon.contextualOverride("sick", listOf("That was a great move")))
+        assertNull(GameDialogueLexicon.contextualOverride("cold", emptyList()))
+        assertEquals("بارع إلى حد مخيف!", GameDialogueLexicon.contextualOverride("cold", listOf("That was a clean shot")))
+    }
+
+    @Test fun unknownPhrasesAreLeftToGoogleTranslation() {
         assertNull(GameDialogueLexicon.contextualOverride("I will see you tomorrow", emptyList()))
     }
 }

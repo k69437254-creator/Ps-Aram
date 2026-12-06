@@ -81,18 +81,71 @@ internal object GameDialogueLexicon {
         "we're screwed" to "لقد وقعنا في ورطة كبيرة.",
         "were screwed" to "لقد وقعنا في ورطة كبيرة.",
         "you're dead" to "انتهى أمرك!",
-        "youre dead" to "انتهى أمرك!"
-    )
-
-    /** Short hints for SpeechRecognizer implementations that honor EXTRA_BIASING_STRINGS. */
-    val recognitionBiasingStrings: ArrayList<String> = arrayListOf(
-        "GTA", "GTA six", "Grand Theft Auto", "Vice City", "Leonida", "Los Santos",
-        "Rockstar", "PlayStation", "PS5", "Remote Play", "Lucia", "Jason",
-        "Franklin", "Michael", "Trevor", "Chop", "Lamar", "Ballas", "Vagos",
-        "Grove Street", "mission", "wanted level", "getaway driver", "cop", "cops",
-        "you got beef with me", "what the hell", "what the fuck", "bullshit",
-        "son of a bitch", "motherfucker", "fuck off", "get off my back", "badass",
-        "chill out", "my bad", "no shit", "piece of shit", "shut the fuck up"
+        "youre dead" to "انتهى أمرك!",
+        "get out of my face" to "ابتعد عن وجهي!",
+        "back the hell off" to "ابتعد عني حالًا!",
+        "cut the crap" to "كف عن هذا الهراء!",
+        "you messed with the wrong guy" to "لقد عبثت مع الشخص الخطأ.",
+        "you messed with the wrong woman" to "لقد عبثت مع المرأة الخطأ.",
+        "no way" to "مستحيل!",
+        "no shit" to "لا تقل لي!",
+        "that's bullshit" to "هذا هراء محض!",
+        "thats bullshit" to "هذا هراء محض!",
+        "you're full of shit" to "أنت تكذب كذبًا صريحًا.",
+        "youre full of shit" to "أنت تكذب كذبًا صريحًا.",
+        "you piece of shit" to "أيها الحقير!",
+        "motherfucker" to "يا ابن العاهرة!",
+        "shut the fuck up" to "أغلق فمك اللعين!",
+        "get the fuck out" to "اخرج من هنا بحق الجحيم!",
+        "what a dumbass" to "يا لك من أحمق!",
+        "you dumbass" to "أيها الأحمق!",
+        "you asshole" to "أيها الوغد!",
+        "for fuck's sake" to "بحق الجحيم!",
+        "chill out" to "اهدأ!",
+        "leave me alone" to "اتركني وشأني!",
+        "give me a break" to "ارحمني، كفى!",
+        "what's going on" to "ما الذي يجري؟",
+        "whats going on" to "ما الذي يجري؟",
+        "we're screwed" to "لقد وقعنا في ورطة كبيرة.",
+        "were screwed" to "لقد وقعنا في ورطة كبيرة.",
+        "we're in deep shit" to "نحن في ورطة كبيرة جدًا.",
+        "were in deep shit" to "نحن في ورطة كبيرة جدًا.",
+        "on the run" to "هارب من الشرطة.",
+        "lay low" to "اختبئ وابقَ بعيدًا عن الأنظار.",
+        "five-oh" to "الشرطة.",
+        "the feds" to "الشرطة الفيدرالية.",
+        "we got company" to "لدينا زوار غير مرغوب فيهم.",
+        "it's a setup" to "إنه كمين!",
+        "its a setup" to "إنه كمين!",
+        "heads up" to "انتبه!",
+        "watch your back" to "احذر على نفسك.",
+        "cover me" to "غطِّ عليّ!",
+        "i got your back" to "سأساندك.",
+        "get in the car" to "اركب السيارة!",
+        "floor it" to "اضغط دواسة الوقود إلى أقصى حد!",
+        "step on it" to "زد السرعة!",
+        "let's bounce" to "هيا نغادر.",
+        "lets bounce" to "هيا نغادر.",
+        "you blew it" to "لقد أفسدت الأمر!",
+        "you screwed up" to "لقد أخطأت بشدة!",
+        "you wish" to "تمنَّ ذلك كما تشاء!",
+        "dream on" to "واصل أحلامك!",
+        "that's wild" to "هذا جنوني!",
+        "thats wild" to "هذا جنوني!",
+        "that's fire" to "هذا رائع!",
+        "thats fire" to "هذا رائع!",
+        "get lost" to "اغرب عن وجهي!",
+        "beat it" to "انصرف من هنا!",
+        "don't push it" to "لا تتمادَ!",
+        "dont push it" to "لا تتمادَ!",
+        "knock it off" to "توقف عن هذا!",
+        "watch out" to "احذر!",
+        "we're good" to "كل شيء على ما يرام بيننا.",
+        "were good" to "كل شيء على ما يرام بيننا.",
+        "bring it on" to "هات ما عندك!",
+        "get your act together" to "رتّب أمورك!",
+        "you're toast" to "انتهى أمرك!",
+        "youre toast" to "انتهى أمرك!",
     )
 
     fun normalize(text: String): String = Normalizer.normalize(text, Normalizer.Form.NFKC)
@@ -102,13 +155,15 @@ internal object GameDialogueLexicon {
         .replace(Regex("\\s+"), " ")
         .trim()
 
+    private val normalizedPhraseTranslations = phraseTranslations.entries.associate { normalize(it.key) to it.value }
+
     /**
      * Returns an Arabic override only for an exact, reviewed phrase or a narrow
      * context-sensitive single-word case. Null means: keep Google's translation.
      */
     fun contextualOverride(source: String, previousDialogue: List<String>): String? {
         val normalized = normalize(source)
-        phraseTranslations[normalized]?.let { return it }
+        normalizedPhraseTranslations[normalized]?.let { return it }
 
         if (normalized == "sick") {
             val context = previousDialogue.takeLast(3).joinToString(" ") { normalize(it) }
@@ -119,10 +174,18 @@ internal object GameDialogueLexicon {
             if (positiveContext) return "مذهل!"
         }
 
+        val context = previousDialogue.takeLast(5).joinToString(" ") { normalize(it) }
         if (normalized == "cold") {
-            val context = previousDialogue.takeLast(3).joinToString(" ") { normalize(it) }
-            val skillContext = listOf("shot", "move", "driving", "aim", "that was").any(context::contains)
+            val skillContext = listOf("shot", "move", "driving", "aim", "that was", "clean").any(context::contains)
             if (skillContext) return "بارع إلى حد مخيف!"
+        }
+        if (normalized == "heat") {
+            val policeContext = listOf("cops", "police", "feds", "wanted", "running").any(context::contains)
+            if (policeContext) return "ملاحقة الشرطة / الضغط الأمني."
+        }
+        if (normalized == "piece") {
+            val weaponContext = listOf("gun", "carry", "shoot", "ammo", "holster").any(context::contains)
+            if (weaponContext) return "مسدس."
         }
 
         return null

@@ -48,7 +48,7 @@ class CinematicAudioCaptionContracts(unittest.TestCase):
         # PSLINK_AUDIO_CAPTION_NO_CENSOR_TEST_V6: test the active TranslationSession API, not removed V1 markers.
         translator = source("mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt")
         self.assertIn("PSLINK_AUDIO_TRANSLATION_SESSION_V3", translator)
-        self.assertIn("TranslationRequest(clean, generation)", translator)
+        self.assertIn("TranslationRequest(clean, generation, previousDialogue)", translator)
         self.assertIn("translator.translate(request.text)", translator)
         self.assertNotIn('replace(Regex("(?i).*\\\\*', translator)
         self.assertNotIn("[censored]", translator.lower())

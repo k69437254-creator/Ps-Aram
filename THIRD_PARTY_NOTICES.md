@@ -58,14 +58,10 @@ Its published Maven Central metadata declares Apache License 2.0, and
 the upstream project README includes the Apache-2.0 license notice.
 The dependency is separate from the Arabic traineddata model.
 
-## Live English audio transcription — Moonshine Voice
+## Live English game-audio transcription — Google ML Kit GenAI Speech Recognition
 
-PS Link's live game-audio dialogue translator uses ai.moonshine:moonshine-voice:0.1.6
-and the English Medium Streaming speech-to-text model. Audio is decoded game PCM
-provided by Chiaki; PS Link does not capture microphone audio for this feature.
-Recognition runs locally on the Android phone, followed by the existing Google ML Kit
-English-to-Arabic translation. Phone, TV and browser receivers display the translated
-captions and do not run the speech recognizer.
+PS-Link uses Google's `com.google.mlkit:genai-speech-recognition:1.0.0-alpha2` SDK in Basic mode for on-device English speech recognition from decoded Chiaki PCM through a custom `ParcelFileDescriptor` stream. The app does not open the device microphone and does not use Android's platform `SpeechRecognizer`. Recognized English text is translated with the project's Google ML Kit Translation dependency.
 
-Moonshine Voice code and its English streaming speech-to-text models are released
-under the MIT License. See https://github.com/moonshine-ai/moonshine/blob/main/LICENSE.
+Google currently documents this speech API as Alpha. Availability and API compatibility may change; the app checks feature/model availability before starting and does not fall back to any other ASR or cloud service. See: https://developers.google.com/ml-kit/genai/speech-recognition/android
+
+The PS-Link American-dialogue dictionary is original project code. It interprets reviewed phrases and narrow dialogue contexts after recognition; it does not train or modify Google's model weights and does not claim to provide custom speech-recognition biasing.

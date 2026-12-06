@@ -27,7 +27,7 @@ class AudioDialogueRuntimeRepairTests(unittest.TestCase):
 
     def test_completed_asr_and_translated_output_have_visible_diagnostics(self):
         engine = read("mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt")
-        self.assertIn("تعرّف Moonshine على جملة حوار إنجليزية", engine)
+        self.assertIn("تعرّف Google ML Kit على جملة حوار إنجليزية", engine)
         self.assertIn("أُرسلت الترجمة العربية إلى شاشة اللعبة", engine)
 
     def test_audio_captions_use_the_dedicated_text_only_renderer(self):

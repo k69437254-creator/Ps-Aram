@@ -13,7 +13,8 @@ CHI = ROOT / "third_party/chiaki-ng"
 STREAM = CHI / "android/app/src/main/java/com/metallic/chiaki/stream/StreamActivity.kt"
 LAYOUT = CHI / "android/app/src/main/res/layout/activity_stream.xml"
 MARKER = "PSLINK_AUDIO_DIALOGUE_AUTORUN_V1"
-MOONSHINE_DEP = 'implementation("ai.moonshine:moonshine-voice:0.1.6")'
+GOOGLE_SPEECH_DEP = 'implementation("com.google.mlkit:genai-speech-recognition:1.0.0-alpha2")'
+GOOGLE_NOTICE = "## Live English game-audio transcription — Google ML Kit GenAI Speech Recognition\n\nPS-Link uses Google's `com.google.mlkit:genai-speech-recognition:1.0.0-alpha2` SDK in Basic mode for on-device English speech recognition from decoded Chiaki PCM through a custom `ParcelFileDescriptor` stream. The app does not open the device microphone and does not use Android's platform `SpeechRecognizer`. Recognized English text is translated with the project's Google ML Kit Translation dependency.\n\nGoogle currently documents this speech API as Alpha. Availability and API compatibility may change; the app checks feature/model availability before starting and does not fall back to any other ASR or cloud service. See: https://developers.google.com/ml-kit/genai/speech-recognition/android\n\nThe PS-Link American-dialogue dictionary is original project code. It interprets reviewed phrases and narrow dialogue contexts after recognition; it does not train or modify Google's model weights and does not claim to provide custom speech-recognition biasing.\n"
 HLS_CALL = "com.pslink.mobile.capture.ChiakiPcmHlsBridge.publish(data, sampleRate, channels, ptsNs)"
 AUDIO_OFFER = "psLinkAudioDialogueTranslator?.offerPcm(data, sampleRate, channels, ptsNs)"
 AUDIO_STATUS_VISIBILITY_MARKER = "PSLINK_AUDIO_STATUS_VISIBILITY_FIX_V2"
@@ -99,8 +100,91 @@ def install_hls_stream_wiring() -> None:
         write(STREAM, source)
 
 
+# PSLINK_GOOGLE_RETIRED_ASR_CLEANUP_V1
+# Remove the obsolete platform-recognizer overlay from an already-populated Chiaki checkout.
+def remove_retired_stream_asr(source: str) -> str:
+    controller = "VoiceCaption" + "Controller"
+    controller_field = "voiceCaption" + "Controller"
+    speech_recognizer = "Speech" + "Recognizer"
+    for name in (controller, speech_recognizer):
+        source = re.sub(r"(?m)^[ \t]*import[ \t]+[^\n]*" + re.escape(name) + r"[^\n]*\n?", "", source)
+
+    def remove_block(text: str, anchor_pattern: str, label: str) -> str:
+        matches = list(re.finditer(anchor_pattern, text, re.MULTILINE))
+        if not matches:
+            return text
+        if len(matches) != 1:
+            raise SystemExit("Retired speech cleanup found ambiguous declarations for " + label)
+        match = matches[0]
+        line_start = text.rfind("\n", 0, match.start()) + 1
+        opening = text.find("{", match.start())
+        if opening < 0:
+            raise SystemExit("Retired speech cleanup could not locate " + label + " body")
+        depth = 0
+        state = "code"
+        i = opening
+        while i < len(text):
+            ch = text[i]
+            nxt = text[i + 1] if i + 1 < len(text) else ""
+            if state == "code":
+                if ch == '"':
+                    if text.startswith('"""', i): state = "triple"; i += 2
+                    else: state = "string"
+                elif ch == "'": state = "char"
+                elif ch == "/" and nxt == "/": state = "line"; i += 1
+                elif ch == "/" and nxt == "*": state = "comment"; i += 1
+                elif ch == "{": depth += 1
+                elif ch == "}":
+                    depth -= 1
+                    if depth == 0:
+                        end = i + 1
+                        if end < len(text) and text[end] == "\r": end += 1
+                        if end < len(text) and text[end] == "\n": end += 1
+                        return text[:line_start] + text[end:]
+            elif state == "string":
+                if ch == "\\": i += 1
+                elif ch == '"': state = "code"
+            elif state == "triple":
+                if text.startswith('"""', i): state = "code"; i += 2
+            elif state == "char":
+                if ch == "\\": i += 1
+                elif ch == "'": state = "code"
+            elif state == "line":
+                if ch == "\n": state = "code"
+            elif state == "comment":
+                if ch == "*" and nxt == "/": state = "code"; i += 1
+            i += 1
+        raise SystemExit("Retired speech cleanup found an unterminated " + label)
+
+    source = remove_block(source, r"^[ \t]*private val voicePermission" + r"Launcher\s*=", "permission launcher")
+    source = remove_block(source, r"^[ \t]*viewModel\.session\.audioFrameCallback\s*=\s*\{", "old PCM callback")
+    source = remove_block(source, r"^[ \t]*binding\.liveDialogueTranslationSwitch\.setOnCheckedChangeListener\s*\{", "old UI listener")
+    for method in ("requestLiveDialogue" + "Translation", "startLiveDialogue" + "Translation", "stopPsLinkVoiceCaptionForLegacyMode"):
+        source = remove_block(source, r"^[ \t]*private fun " + re.escape(method) + r"\s*\(", method)
+
+    lines = source.splitlines(keepends=True)
+    start = next((i for i, line in enumerate(lines) if "val wasVoiceTvReady = voiceTvReady" in line), None)
+    if start is not None:
+        end = next((i for i in range(start + 1, len(lines)) if "else if" in lines[i] and "voiceCaptionController" in lines[i] and ".start()" in lines[i]), None)
+        if end is None:
+            raise SystemExit("Retired speech cleanup could not close the old TV-ready branch")
+        del lines[start:end + 1]
+    source = "".join(lines)
+
+    fragments = (controller_field, "voiceTv" + "Client", "voiceTv" + "Ready", "setAudioCaptureEnabled(", "audioFrameCallback = null", "liveDialogueTranslationSwitch", "liveDialogueStatus")
+    source = "".join("" if any(part in line for part in fragments) else line for line in source.splitlines(keepends=True))
+    forbidden = (controller, controller_field, speech_recognizer, "voiceTv" + "Client", "voiceTv" + "Ready", "voicePermission" + "Launcher", "liveDialogueTranslationSwitch", "liveDialogueStatus", "setAudioCaptureEnabled(", "audioFrameCallback")
+    remaining = [token for token in forbidden if token in source]
+    if remaining:
+        raise SystemExit("Retired speech cleanup left references in StreamActivity: " + ", ".join(remaining))
+    if "psLinkAudioDialogueTranslator?.offerPcm(" not in source or "decodedAudioSampleCallback" not in source:
+        raise SystemExit("Retired speech cleanup would remove or cannot confirm the Google PCM path")
+    if "ActivityResultContracts" not in source:
+        raise SystemExit("Retired speech cleanup unexpectedly removed ActivityResultContracts")
+    return source
+
 def patch_stream_activity() -> None:
-    source = read(STREAM)
+    source = remove_retired_stream_asr(read(STREAM))
     source = replace_once(
         source,
         "import com.pslink.mobile.LiveGameTranslator\n",
@@ -270,70 +354,42 @@ def patch_layout() -> None:
 def patch_project_files() -> None:
     gradle = ROOT / "mobile/build.gradle.kts"
     source = read(gradle)
-    original = source
-
-    # Vosk/JNA belonged to the retired recognizer. Moonshine is the sole ASR;
-    # tess-two remains because it is used by the independent OCR path.
-    legacy_modules = (
-        "com.alphacephei:vosk-android:",
-        "net.java.dev.jna:jna:",
-    )
     source = "".join(
         line for line in source.splitlines(keepends=True)
-        if not any(module in line for module in legacy_modules)
+        if "ai.moonshine:moonshine-voice" not in line
     )
-    if MOONSHINE_DEP not in source:
-        anchor = '    implementation("com.rmtheis:tess-two:9.1.0")\n'
+    if GOOGLE_SPEECH_DEP not in source:
+        anchor = "    implementation(libs.mlkit.translate)\n"
         source = replace_once(
-            source, anchor, anchor + "    " + MOONSHINE_DEP + "\n",
-            "Moonshine Voice Android dependency",
+            source, anchor,
+            anchor + "    // Google ML Kit GenAI Speech Recognition — on-device Basic mode.\n    " + GOOGLE_SPEECH_DEP + "\n",
+            "Google GenAI speech-recognition dependency",
         )
-    if source != original:
-        write(gradle, source)
+    write(gradle, source)
 
-    # Keep Moonshine's JNI rule; discard only obsolete Vosk/JNA rules.
     proguard = ROOT / "mobile/proguard-rules.pro"
-    source = read(proguard)
-    legacy_rules = (
-        "PSLINK_VOSK_JNA_KEEP_RULES_V1", "org.vosk.**", "com.sun.jna.**",
-    )
     cleaned = "\n".join(
-        line for line in source.splitlines()
-        if not any(token in line for token in legacy_rules)
+        line for line in read(proguard).splitlines()
+        if not any(token in line for token in (
+            "PSLINK_MOONSHINE_JNI_KEEP_RULES_V1", "ai.moonshine.voice",
+            "PSLINK_VOSK_JNA_KEEP_RULES_V1", "org.vosk.**", "com.sun.jna.**",
+        ))
     ).rstrip() + "\n"
-    if cleaned != source:
-        write(proguard, cleaned)
+    write(proguard, cleaned)
 
-    # Update third-party notices to match the shipped recognizer.
     notices = ROOT / "THIRD_PARTY_NOTICES.md"
-    notice = """## Live English audio transcription — Moonshine Voice
+    source = read(notices)
+    old_heading = "## Live English audio transcription — Moonshine Voice"
+    if old_heading in source:
+        source = source[:source.index(old_heading)].rstrip() + "\n\n" + GOOGLE_NOTICE.strip() + "\n"
+    elif "## Live English game-audio transcription — Google ML Kit GenAI Speech Recognition" not in source:
+        source = source.rstrip() + "\n\n" + GOOGLE_NOTICE.strip() + "\n"
+    write(notices, source)
 
-PS Link's live game-audio dialogue translator uses ai.moonshine:moonshine-voice:0.1.6
-and the English Medium Streaming speech-to-text model. Audio is decoded game PCM
-provided by Chiaki; PS Link does not capture microphone audio for this feature.
-Recognition runs locally on the Android phone, followed by the existing Google ML Kit
-English-to-Arabic translation. Phone, TV and browser receivers display the translated
-captions and do not run the speech recognizer.
-
-Moonshine Voice code and its English streaming speech-to-text models are released
-under the MIT License. See https://github.com/moonshine-ai/moonshine/blob/main/LICENSE.
-"""
-    notice_heading = "## Live English audio transcription — "
-    current_notices = read(notices)
-    if notice_heading in current_notices:
-        updated_notices = (
-            current_notices[:current_notices.index(notice_heading)].rstrip()
-            + "\n\n" + notice.strip() + "\n"
-        )
-        write(notices, updated_notices)
-    else:
-        append_section(notices, "## Live English audio transcription — Moonshine Voice", notice)
-
-    # Keep the bootstrap hook installed when Chiaki is regenerated.
     upstream = ROOT / "scripts/prepare_pslink_upstream.py"
     hook = (
         f"# {MARKER}\n"
-        "# Keep the optional audio-dialogue feature installed whenever pinned Chiaki is regenerated.\n"
+        "# Keep the Google speech-dialogue overlay installed after pinned Chiaki is regenerated.\n"
         "import pathlib as _pslink_audio_pathlib\n"
         "import runpy as _pslink_audio_runpy\n"
         "_pslink_audio_script = _pslink_audio_pathlib.Path(__file__).resolve().parent / \"prepare_pslink_audio_dialogue.py\"\n"
@@ -343,47 +399,38 @@ under the MIT License. See https://github.com/moonshine-ai/moonshine/blob/main/L
     )
     append_section(upstream, MARKER, hook)
 
-    # Compile and run this contract test in the source gate (idempotently).
     check_source = ROOT / "scripts/check-source.sh"
     source = read(check_source)
     if "scripts/prepare_pslink_audio_dialogue.py" not in source:
         anchor = "scripts/prepare_pslink_gameplay_experience.py\n"
-        source = replace_once(
-            source, anchor,
+        source = replace_once(source, anchor,
             "scripts/prepare_pslink_gameplay_experience.py scripts/prepare_pslink_audio_dialogue.py\n",
-            "compile the audio dialogue installer in the source gate",
-        )
+            "register Google audio overlay compile check")
     test_line = "python3 tests/test_pslink_audio_dialogue_contract.py"
     if test_line not in source:
         anchor = "python3 tests/test_hls_audio_repair_contracts.py\n"
         source = replace_once(source, anchor, anchor + test_line + "\n",
-                              "register the audio dialogue contract test")
+                              "register Google audio contract test")
     write(check_source, source)
 
-    # Remove obsolete Vosk feature assertions and require the real Moonshine path.
-    feature_check = ROOT / "scripts/check-pslink-features.sh"
-    source = read(feature_check)
+    feature = ROOT / "scripts/check-pslink-features.sh"
     source = "\n".join(
-        line for line in source.splitlines()
+        line for line in read(feature).splitlines()
         if not any(token in line for token in (
-            "vosk-android", "acceptWaveForm", "org.vosk", "com.sun.jna"
+            "Moonshine", "moonshine", "MOONSHINE", "ai.moonshine", "ModelSpec.stt",
         ))
     ) + "\n"
-    checks = (
-        "need mobile/build.gradle.kts 'ai.moonshine:moonshine-voice:0.1.6'",
-        "need mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt 'MoonshineMediumStreamingAsr'",
-        "need mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt 'asr.addPcm16Le(mono16kPcm, TARGET_SAMPLE_RATE)'",
-        "need mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt 'publishCaptionsToReceivers'",
-        "need mobile/src/main/java/com/pslink/mobile/MoonshineMediumStreamingAsr.kt 'ModelSpec.stt(\"en\", JNI.MOONSHINE_MODEL_ARCH_MEDIUM_STREAMING, false)'",
-        "need scripts/prepare_pslink_audio_dialogue.py 'PSLINK_AUDIO_DIALOGUE_AUTORUN_V1'",
-    )
-    missing_checks = [line for line in checks if line not in source]
-    if missing_checks:
-        anchor = 'echo "PS Link feature static checks passed. Gradle compilation and live PS5/TV hardware tests are still required."'
-        source = replace_once(source, anchor, "\n".join(missing_checks) + "\n" + anchor,
-                              "add Moonshine static integration checks")
-    write(feature_check, source)
-
+    anchor = "need mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt 'fun offerPcm'\n"
+    if "GoogleMlKitStreamingAsr" not in source:
+        source = replace_once(source, anchor, anchor +
+            "need mobile/build.gradle.kts 'com.google.mlkit:genai-speech-recognition:1.0.0-alpha2'\n"
+            "need mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt 'GoogleMlKitStreamingAsr'\n"
+            "need mobile/src/main/java/com/pslink/mobile/GoogleMlKitStreamingAsr.kt 'AudioSource.Mode.STREAMING'\n"
+            "need mobile/src/main/java/com/pslink/mobile/GoogleMlKitStreamingAsr.kt 'SpeechRecognizerOptions.Mode.MODE_BASIC'\n"
+            "need mobile/src/main/java/com/pslink/mobile/GoogleMlKitStreamingAsr.kt 'PSLINK_GOOGLE_PFD_REALTIME_PACER_V1'\n"
+            "need mobile/src/main/java/com/pslink/mobile/GameDialogueLexicon.kt 'contextualOverride'\n",
+            "add Google GenAI feature gate")
+    write(feature, source)
 
 def install() -> None:
     # The ignored Chiaki checkout may predate current tracked overlays. Repair it first;
@@ -396,27 +443,29 @@ def install() -> None:
         subprocess.run([sys.executable, str(ROOT / "scripts/prepare_pslink_translation_mode_session.py"), "--install"], cwd=ROOT, check=True)
     patch_project_files()
     print("PS Link audio dialogue source overlay installed.")
-    print("Input: Chiaki decoded game PCM -> Moonshine Medium English ASR -> ML Kit English-to-Arabic -> phone/TV/browser captions.")
+    print("Input: Chiaki decoded game PCM -> Google ML Kit Speech Recognition Basic -> Google ML Kit English-to-Arabic -> phone/TV/browser captions.")
 
 
 def check() -> None:
     required = {
-        ROOT / "mobile/build.gradle.kts": (MOONSHINE_DEP,),
-        ROOT / "mobile/proguard-rules.pro": (
-            "PSLINK_MOONSHINE_JNI_KEEP_RULES_V1", "ai.moonshine.voice.**"
-        ),
+        ROOT / "mobile/build.gradle.kts": (GOOGLE_SPEECH_DEP,),
         ROOT / "mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt": (
-            "fun offerPcm", "MoonshineMediumStreamingAsr",
-            "asr.addPcm16Le(mono16kPcm, TARGET_SAMPLE_RATE)", "Chiaki",
-            "publishCaptionsToReceivers"
+            "fun offerPcm", "GoogleMlKitStreamingAsr",
+            "asr.addPcm16Le(mono16kPcm, TARGET_SAMPLE_RATE)",
+            "GameDialogueLexicon.contextualOverride", "publishCaptionsToReceivers"
         ),
-        ROOT / "mobile/src/main/java/com/pslink/mobile/MoonshineMediumStreamingAsr.kt": (
-            "fun addPcm16Le",
-            "ModelSpec.stt(\"en\", JNI.MOONSHINE_MODEL_ARCH_MEDIUM_STREAMING, false)"
+        ROOT / "mobile/src/main/java/com/pslink/mobile/GoogleMlKitStreamingAsr.kt": (
+            "SpeechRecognition.getClient(", "AudioSource.fromPfd",
+            "AudioSource.Mode.STREAMING", "SpeechRecognizerOptions.Mode.MODE_BASIC",
+            "SpeechRecognizerResponse.PartialTextResponse", "SpeechRecognizerResponse.FinalTextResponse",
+            "client.checkStatus()", "client.download()", "client.warmup()"
+        ),
+        ROOT / "mobile/src/main/java/com/pslink/mobile/GameDialogueLexicon.kt": (
+            "fun contextualOverride", "normalizedPhraseTranslations", "previousDialogue"
         ),
         ROOT / "scripts/prepare_pslink_upstream.py": (MARKER,),
         ROOT / "scripts/check-source.sh": ("tests/test_pslink_audio_dialogue_contract.py",),
-        ROOT / "scripts/check-pslink-features.sh": ("MoonshineMediumStreamingAsr",),
+        ROOT / "scripts/check-pslink-features.sh": ("GoogleMlKitStreamingAsr",),
     }
     missing = []
     for path, tokens in required.items():
@@ -429,29 +478,28 @@ def check() -> None:
                 missing.append(f"missing {token!r} in {path.relative_to(ROOT)}")
 
     forbidden = (
-        "com.alphacephei:vosk-android", "net.java.dev.jna:jna",
-        "org.vosk.", "com.sun.jna."
+        "ai.moonshine:moonshine-voice", "ai.moonshine.voice", "MoonshineMediumStreamingAsr",
+        "android.speech.SpeechRecognizer", "android.speech.RecognizerIntent",
+        "SpeechRecognizer.createOnDeviceSpeechRecognizer", "recognitionBiasingStrings",
     )
     inspected = (
         ROOT / "mobile/build.gradle.kts",
-        ROOT / "mobile/proguard-rules.pro",
         ROOT / "mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt",
-        ROOT / "mobile/src/main/java/com/pslink/mobile/MoonshineMediumStreamingAsr.kt",
+        ROOT / "mobile/src/main/java/com/pslink/mobile/GoogleMlKitStreamingAsr.kt",
+        ROOT / "mobile/src/main/java/com/pslink/mobile/GameDialogueLexicon.kt",
+        ROOT / "mobile/proguard-rules.pro",
     )
     for path in inspected:
         if path.is_file():
             content = path.read_text(encoding="utf-8")
             for token in forbidden:
                 if token in content:
-                    missing.append(f"obsolete ASR token {token!r} remains in {path.relative_to(ROOT)}")
+                    missing.append(f"retired engine token {token!r} remains in {path.relative_to(ROOT)}")
 
     if CHI.is_dir():
         for path, tokens in (
-            (STREAM, (HLS_CALL, AUDIO_OFFER, "psLinkAudioTranslateButton",
-                      "psLinkTranslationModeButton", "applyPsLinkTranslationMode",
-                      "PSLINK_TRANSLATION_MODE_SESSION_HELPER_V1", "psLinkRecordingActive")),
-            (LAYOUT, ('android:id="@+id/psLinkAudioTranslateButton"',
-                      'android:id="@+id/psLinkTranslationModeButton"')),
+            (STREAM, (HLS_CALL, AUDIO_OFFER, "psLinkAudioTranslateButton", "psLinkAudioDialogueTranslator")),
+            (LAYOUT, ('android:id="@+id/psLinkAudioTranslateButton"',)),
         ):
             if not path.is_file():
                 missing.append(f"missing {path.relative_to(ROOT)}")
@@ -461,9 +509,8 @@ def check() -> None:
                 if token not in content:
                     missing.append(f"missing {token!r} in {path.relative_to(ROOT)}")
     if missing:
-        raise SystemExit("Audio dialogue verification failed:\n- " + "\n- ".join(missing))
-    print("Moonshine audio dialogue source checks passed.")
-
+        raise SystemExit("Google audio dialogue verification failed:\n- " + "\n- ".join(missing))
+    print("Google ML Kit Speech Recognition + ML Kit Translation source checks passed.")
 
 def main() -> None:
     parser = argparse.ArgumentParser()

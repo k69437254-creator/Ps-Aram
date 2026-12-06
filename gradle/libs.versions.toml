@@ -1,7 +1,7 @@
 [versions]
-agp = "8.7.3"
-kotlin = "1.9.24"
-ksp = "1.9.24-1.0.20"
+agp = "8.13.2"
+kotlin = "2.4.21"
+ksp = "2.3.12"
 coroutines = "1.8.1"
 lifecycle = "2.8.7"
 activity = "1.9.3"

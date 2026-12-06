@@ -83,10 +83,13 @@ need tv/app/src/main/java/com/pslink/tv/TvMediaPlayer.kt 'VIDEO_QUEUE_CAPACITY =
 need tv/app/src/main/java/com/pslink/tv/TvMediaPlayer.kt 'AudioTrack.Builder'
 need mobile/src/main/res/layout/pslink_main_layout.xml 'app:layout_behavior="com.metallic.chiaki.main.FloatingActionButtonBackgroundBehavior"'
 need mobile/src/main/res/layout/pslink_main_layout.xml 'app:layout_behavior="com.metallic.chiaki.main.FloatingActionButtonSpeedDialBehavior"'
-need mobile/build.gradle.kts 'ai.moonshine:moonshine-voice:0.1.6'
 need mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt 'fun offerPcm'
-need mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt 'MoonshineMediumStreamingAsr'
-need mobile/src/main/java/com/pslink/mobile/MoonshineMediumStreamingAsr.kt 'ModelSpec.stt("en", JNI.MOONSHINE_MODEL_ARCH_MEDIUM_STREAMING, false)'
+need mobile/build.gradle.kts 'com.google.mlkit:genai-speech-recognition:1.0.0-alpha2'
+need mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt 'GoogleMlKitStreamingAsr'
+need mobile/src/main/java/com/pslink/mobile/GoogleMlKitStreamingAsr.kt 'AudioSource.Mode.STREAMING'
+need mobile/src/main/java/com/pslink/mobile/GoogleMlKitStreamingAsr.kt 'SpeechRecognizerOptions.Mode.MODE_BASIC'
+need mobile/src/main/java/com/pslink/mobile/GoogleMlKitStreamingAsr.kt 'PSLINK_GOOGLE_PFD_REALTIME_PACER_V1'
+need mobile/src/main/java/com/pslink/mobile/GameDialogueLexicon.kt 'contextualOverride'
 need mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt 'PSLINK_AUDIO_SENTENCE_COALESCER_V4'
 need mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt 'firstPcmReported'
 need mobile/src/main/java/com/pslink/mobile/PlatformHubActivity.kt 'PSLINK_TRANSLATION_MODE_SHARED_PREFS_FIX_V1'
@@ -114,7 +117,6 @@ need mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt 'publ
 need scripts/prepare_pslink_audio_dialogue.py 'PSLINK_AUDIO_DIALOGUE_AUTORUN_V1'
 need scripts/prepare_pslink_translation_mode_session.py 'PSLINK_TRANSLATION_MODE_SESSION_HELPER_V1'
 need mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt 'PSLINK_AUDIO_WORKER_OWNED_CLEANUP_V1'
-need mobile/src/main/java/com/pslink/mobile/MoonshineMediumStreamingAsr.kt 'synchronized(MODEL_DOWNLOAD_LOCK)'
 echo "PS Link feature static checks passed. Gradle compilation and live PS5/TV hardware tests are still required."
 
 # PSLINK_COMPLETE_RUNTIME_FIX_V1 — regressions that previously escaped the static checks.
@@ -233,7 +235,6 @@ if [[ -f "$ROOT/third_party/chiaki-ng/android/app/src/main/res/layout/fragment_c
   done
 fi
 echo "PS Link premium DualSense-style touch controls and layout migration checks passed."
-need mobile/src/main/java/com/pslink/mobile/MoonshineMediumStreamingAsr.kt 'PSLINK_MOONSHINE_PARTIAL_TRANSCRIPTS_V1'
 need mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt 'PSLINK_AUDIO_TRANSLATION_SESSION_V3'
 need mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt 'PSLINK_AUDIO_FINAL_UTTERANCE_LOOP_V1'
 need mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt 'PSLINK_AUDIO_QUEUE_DISCONTINUITY_RESET_V1'
