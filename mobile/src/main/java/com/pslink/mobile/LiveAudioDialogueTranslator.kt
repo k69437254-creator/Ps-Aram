@@ -71,6 +71,7 @@ class LiveAudioDialogueTranslator(
     private val translationEpoch = AtomicLong(0L)
     // PSLINK_AUDIO_SENTENCE_COALESCER_V4: translate only complete utterances, never evolving partial hypotheses.
     private val firstPcmReported = AtomicBoolean(false)
+    private val invalidPcmReported = AtomicBoolean(false)
     private val firstPcmAtElapsedMs = AtomicLong(0L)
     private val audioGenerationStartedAtMs = AtomicLong(0L)
     private val droppedPcmChunks = AtomicLong(0L)
@@ -173,8 +174,18 @@ class LiveAudioDialogueTranslator(
     /** Called directly from Chiaki's decoded-audio callback; this method never blocks. */
     fun offerPcm(data: ByteArray, sampleRate: Int, channels: Int, ptsNs: Long) {
         if (!running.get() || !accepting.get() || data.isEmpty()) return
-        if (ptsNs <= 0L || sampleRate !in 8_000..96_000 || channels !in 1..2) return
-        if (data.size > MAX_PCM_CHUNK_BYTES || data.size % (channels * 2) != 0) return
+        val invalidReason = when {
+            ptsNs <= 0L -> "Chiaki أرسل طابعاً زمنياً غير صالح للصوت"
+            sampleRate !in 8_000..96_000 -> "Chiaki أرسل معدل عينات صوت غير مدعوم: ${sampleRate}Hz"
+            channels !in 1..8 -> "Chiaki أرسل عدداً غير مدعوم من قنوات الصوت: $channels"
+            data.size > MAX_PCM_CHUNK_BYTES -> "حجم كتلة صوت Chiaki تجاوز الحد الآمن: ${data.size} bytes"
+            data.size % (channels * 2) != 0 -> "كتلة صوت Chiaki ليست PCM16 مكتملة: ${data.size} bytes / $channels channels"
+            else -> null
+        }
+        if (invalidReason != null) {
+            if (invalidPcmReported.compareAndSet(false, true)) emitStatus("تعذر تمرير صوت اللعبة إلى محرك الترجمة: $invalidReason")
+            return
+        }
         val chunk = PcmChunk(data.copyOf(), sampleRate, channels, streamGeneration.get())
         val queued = if (queue.offer(chunk)) {
             true
@@ -192,7 +203,7 @@ class LiveAudioDialogueTranslator(
         }
         if (queued && firstPcmReported.compareAndSet(false, true)) {
             firstPcmAtElapsedMs.set(SystemClock.elapsedRealtime())
-            emitStatus("تم استقبال صوت اللعبة من Chiaki؛ يجري تحليل الحوار…")
+            emitStatus("تم استقبال صوت اللعبة من Chiaki (${sampleRate}Hz، $channels قناة)؛ يجري تحويله إلى 16kHz أحادي وتحليل الحوار…")
         }
     }
 
@@ -406,6 +417,8 @@ class LiveAudioDialogueTranslator(
         // ASR emits text, not PCM; retain every completed segment in FIFO order.
         val recognizedSegments = LinkedBlockingQueue<RecognizedSegment>()
         val lastPartialActivityAtMs = AtomicLong(0L)
+        // Any terminal Google stream/pipe error must terminate this worker, not leave a dead recognizer marked running.
+        val recognizerFailure = java.util.concurrent.atomic.AtomicReference<Throwable?>(null)
         val phraseCountAtWorkerStart = recognizedPhraseCount.get()
         var pcmArrivalWarningReported = false
         var speechResultWarningReported = false
@@ -441,7 +454,8 @@ class LiveAudioDialogueTranslator(
                 onStatus = { message -> emitStatus(message) },
                 onError = { error ->
                     if (isWorkerActive(workerId)) {
-                        emitStatus("خطأ في تعرف Google ML Kit على الصوت: ${error.message ?: "خطأ غير معروف"}")
+                        recognizerFailure.compareAndSet(null, error)
+                        emitStatus("توقف مسار تعرف Google ML Kit على الصوت: ${error.message ?: "خطأ غير معروف"}")
                     }
                 }
             )
@@ -481,6 +495,9 @@ class LiveAudioDialogueTranslator(
 
             // PSLINK_AUDIO_FINAL_UTTERANCE_LOOP_V1: sentence boundaries and quiet gaps gate translation.
             while (isWorkerActive(workerId)) {
+                recognizerFailure.getAndSet(null)?.let { error ->
+                    throw IllegalStateException("تعطل مجرى Google الصوتي؛ أُوقفت جلسة الترجمة بدلاً من إبقائها عالقة", error)
+                }
                 val chunk = queue.poll(120, TimeUnit.MILLISECONDS)
                 if (chunk != null && (!accepting.get() || chunk.generation != streamGeneration.get())) {
                     continue
@@ -522,7 +539,10 @@ class LiveAudioDialogueTranslator(
                     val mono16kPcm = resampler.convert(chunk.bytes, chunk.sampleRate, chunk.channels)
                     if (mono16kPcm.isNotEmpty()) {
                         // Google ML Kit expects raw mono PCM16; the helper converts signed 16-bit LE.
-                        asr.addPcm16Le(mono16kPcm, TARGET_SAMPLE_RATE)
+                        if (!asr.addPcm16Le(mono16kPcm, TARGET_SAMPLE_RATE)) {
+                            // Queue overflow means a real-time audio gap; reset ASR before joining later speech.
+                            audioDiscontinuity.set(true)
+                        }
                     }
                 }
 
@@ -765,7 +785,7 @@ class LiveAudioDialogueTranslator(
         }
 
         fun convert(pcm: ByteArray, sampleRate: Int, channels: Int): ByteArray {
-            if (sampleRate !in 8_000..96_000 || channels !in 1..2 || pcm.size % (channels * 2) != 0) return ByteArray(0)
+            if (sampleRate !in 8_000..96_000 || channels !in 1..8 || pcm.size % (channels * 2) != 0) return ByteArray(0)
             if (inputRate != sampleRate) {
                 reset()
                 inputRate = sampleRate
@@ -870,6 +890,7 @@ class LiveAudioDialogueTranslator(
         private const val RESAMPLER_FILTER_TAPS = 63
         private const val TARGET_SAMPLE_RATE = 16_000
         private const val MAX_PCM_CHUNK_BYTES = 256 * 1024
+        private const val MAX_SUPPORTED_PCM_CHANNELS = 8
         private const val MAX_UTTERANCE_CHARS = 500
         private const val MAX_TRANSLATED_CHARS = 700
         private const val DUPLICATE_WINDOW_MS = 1_200L

@@ -95,14 +95,19 @@ internal class GoogleMlKitStreamingAsr(
     }
 
     /** Called by the dialogue worker after its existing 16 kHz mono resampler. */
-    fun addPcm16Le(pcm: ByteArray, sampleRate: Int = TARGET_SAMPLE_RATE) {
-        if (!started.get() || pcm.isEmpty()) return
+    /** Returns false when a queue gap occurred and the caller must reset ASR context. */
+    fun addPcm16Le(pcm: ByteArray, sampleRate: Int = TARGET_SAMPLE_RATE): Boolean {
+        if (!started.get() || pcm.isEmpty()) return false
         require(sampleRate == TARGET_SAMPLE_RATE) {
             "Google ML Kit custom audio requires 16 kHz mono signed 16-bit PCM"
         }
         require(pcm.size % 2 == 0) { "PCM16 data must contain complete samples" }
-        // This is called from PS-Link's worker, never from Chiaki's native decoder callback.
-        pcmQueue.put(pcm.copyOf())
+        // Non-blocking: never stall the Chiaki/ASR worker behind a full custom-audio pipe queue.
+        val copy = pcm.copyOf()
+        if (pcmQueue.offer(copy)) return true
+        pcmQueue.poll()
+        pcmQueue.offer(copy)
+        return false
     }
 
     /** End the previous audio generation so recognition never joins speech across a PCM gap. */
@@ -152,6 +157,9 @@ internal class GoogleMlKitStreamingAsr(
                         else -> Unit
                     }
                 }
+                if (started.get() && !suppressCallbacks.get()) {
+                    onError(IllegalStateException("Google ML Kit recognition stream ended unexpectedly"))
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Throwable) {
@@ -178,6 +186,12 @@ internal class GoogleMlKitStreamingAsr(
                         nextWriteAtNs = System.nanoTime()
                     }
                 }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            if (started.get() && !suppressCallbacks.get()) {
+                onError(IllegalStateException("تعذر إرسال PCM إلى Google ML Kit عبر مجرى الصوت: ${error.message ?: "خطأ في قناة الصوت"}", error))
             }
         }
     }
@@ -222,7 +236,7 @@ internal class GoogleMlKitStreamingAsr(
         private const val NANOS_PER_MILLISECOND = 1_000_000L
         private const val PCM_QUEUE_CAPACITY = 96
         private const val STATUS_POLL_INTERVAL_MS = 500L
-        private const val STATUS_POLL_LIMIT = 240
+        private const val STATUS_POLL_LIMIT = 600
         private const val STOP_TIMEOUT_MS = 2_000L
 
         /** Downloads Google's local Basic speech model, then warms up the recognizer. */

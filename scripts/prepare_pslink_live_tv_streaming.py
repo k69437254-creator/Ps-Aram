@@ -643,14 +643,10 @@ static void pslink_live_dispatch_audio_sample(AndroidChiakiSession *session,
     uint32_t channels = session->audio_decoder.audio_header.channels;
 
     /* PSLINK_NATIVE_AUDIO_CALLBACK_BOUNDS_V1 */
-    if(channels < 1 || channels > 2)
+    if(channels < 1 || channels > 8)
         return;
 
-    if(rate != 96000 && rate != 88200 && rate != 64000
-            && rate != 48000 && rate != 44100 && rate != 32000
-            && rate != 24000 && rate != 22050 && rate != 16000
-            && rate != 12000 && rate != 11025 && rate != 8000
-            && rate != 7350)
+    if(rate < 8000 || rate > 96000)
         return;
 
     /* samples_count counts int16_t values, including all channels. */
@@ -720,6 +716,48 @@ static void pslink_live_dispatch_audio_sample(AndroidChiakiSession *session,
     write(jni, src)
 
 
+    # PSLINK_AUDIO_DISPATCH_REPAIR_V2
+    # Repair the PCM -> JNI -> Kotlin tap independently of the broad overlay marker.
+    # Earlier partial overlays could leave HLS_CALL in StreamActivity while this native
+    # callback was absent or ordered after optional recording work.
+    jni = CHI / "android/app/src/main/cpp/chiaki-jni.c"
+    src = read(jni)
+    if "java_session_stream_audio_sample_meth" not in src:
+        raise SystemExit("PS Link audio JNI method registration is missing; refusing a silent audio pipeline")
+    if "pslink_live_dispatch_audio_sample" not in src or "android_chiaki_audio_recording_frame" not in src:
+        raise SystemExit("PS Link decoded Chiaki PCM JNI bridge is incomplete; re-run scripts/bootstrap.sh")
+
+    def repair_audio_dispatch_order(body: str) -> str:
+        dispatch = "pslink_live_dispatch_audio_sample(session, samples, samples_count);"
+        recorder = "android_chiaki_video_decoder_audio_sample(&session->video_decoder, samples, samples_count);"
+        if body.count(recorder) != 1:
+            raise SystemExit("Cannot uniquely find the existing Chiaki decoded-PCM recorder call")
+        dispatch_lines = [line for line in body.splitlines(keepends=True) if dispatch in line]
+        if len(dispatch_lines) > 1:
+            raise SystemExit("Duplicate PS Link decoded-PCM ASR callbacks detected")
+        lines = body.splitlines(keepends=True)
+        recorder_index = next(i for i, line in enumerate(lines) if recorder in line)
+        if dispatch_lines:
+            dispatch_index = next(i for i, line in enumerate(lines) if dispatch in line)
+            if dispatch_index < recorder_index:
+                return body
+            line = lines.pop(dispatch_index)
+            recorder_index = next(i for i, row in enumerate(lines) if recorder in row)
+            lines.insert(recorder_index, line)
+        else:
+            indent = lines[recorder_index][:len(lines[recorder_index]) - len(lines[recorder_index].lstrip())]
+            newline = "\r\n" if lines[recorder_index].endswith("\r\n") else "\n"
+            lines.insert(recorder_index, indent + dispatch + newline)
+        return "".join(lines)
+
+    src = edit_c_function(
+        src,
+        r"static void android_chiaki_audio_recording_frame\s*\([^)]*\)",
+        "Chiaki decoded audio callback dispatch",
+        repair_audio_dispatch_order,
+    )
+    write(jni, src)
+
     # PSLINK_NATIVE_AUDIO_BOUNDS_INDEPENDENT_PATCH_V1
     # This must run even when the general live-TV marker already exists.
     src = read(jni)
@@ -734,14 +772,10 @@ static void pslink_live_dispatch_audio_sample(AndroidChiakiSession *session,
     uint32_t channels = session->audio_decoder.audio_header.channels;
 
     /* PSLINK_NATIVE_AUDIO_CALLBACK_BOUNDS_V1 */
-    if(channels < 1 || channels > 2)
+    if(channels < 1 || channels > 8)
         return;
 
-    if(rate != 96000 && rate != 88200 && rate != 64000
-            && rate != 48000 && rate != 44100 && rate != 32000
-            && rate != 24000 && rate != 22050 && rate != 16000
-            && rate != 12000 && rate != 11025 && rate != 8000
-            && rate != 7350)
+    if(rate < 8000 || rate > 96000)
         return;
 
     /* samples_count counts int16_t values, including all channels. */

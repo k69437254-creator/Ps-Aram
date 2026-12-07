@@ -79,16 +79,22 @@ def install_hls_stream_wiring() -> None:
         return
     if not STREAM.is_file():
         raise SystemExit("Chiaki StreamActivity is missing; run scripts/bootstrap.sh before applying this repair")
+
+    # PSLINK_AUDIO_ALWAYS_REPAIR_NATIVE_BRIDGE_V2
+    # HLS presence proves only that the Kotlin forwarding call exists; it does not
+    # prove the generated Chiaki JNI/decoder callback is intact. Re-run the idempotent
+    # live-TV overlay on every audio install/check so it can repair partial native wiring.
+    overlay = ROOT / "scripts/prepare_pslink_live_tv_streaming.py"
+    if not overlay.is_file():
+        raise SystemExit("Missing scripts/prepare_pslink_live_tv_streaming.py; cannot repair the native Chiaki audio bridge")
+    harden_hls_overlay_lifecycle_anchor()
+    subprocess.run([sys.executable, str(overlay)], cwd=ROOT, check=True)
+
     source = read(STREAM)
     if HLS_CALL not in source:
-        overlay = ROOT / "scripts/prepare_pslink_live_tv_streaming.py"
-        if not overlay.is_file():
-            raise SystemExit("Missing scripts/prepare_pslink_live_tv_streaming.py; cannot repair the HLS PCM callback")
-        harden_hls_overlay_lifecycle_anchor()
-        subprocess.run([sys.executable, str(overlay)], cwd=ROOT, check=True)
-        source = read(STREAM)
-    if HLS_CALL not in source:
         raise SystemExit("The Chiaki HLS PCM callback is still absent after reapplying the live-TV overlay")
+    if "decodedAudioSampleCallback" not in source or "psLinkAudioDialogueTranslator?.offerPcm" not in source:
+        raise SystemExit("The generated StreamActivity is missing the decoded PCM -> Google ML Kit callback")
     if "private var psLinkRecordingActive" not in source:
         anchor = "\tprivate lateinit var binding: ActivityStreamBinding\n"
         source = replace_once(

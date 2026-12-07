@@ -97,5 +97,52 @@ class GoogleAudioDialogueContracts(unittest.TestCase):
         self.assertIn("onCaption(lines)", pipeline)
 
 
+    def test_native_pcm_bridge_repairs_partial_overlay_and_accepts_surround_formats(self):
+        overlay = self.read("scripts/prepare_pslink_live_tv_streaming.py")
+        self.assertIn("PSLINK_AUDIO_DISPATCH_REPAIR_V2", overlay)
+        self.assertIn("pslink_live_dispatch_audio_sample(session, samples, samples_count);", overlay)
+        self.assertIn("if(channels < 1 || channels > 8)", overlay)
+        self.assertIn("if(rate < 8000 || rate > 96000)", overlay)
+
+    def test_audio_installer_reapplies_native_overlay_even_when_hls_hook_exists(self):
+        installer = self.read("scripts/prepare_pslink_audio_dialogue.py")
+        start = installer.index("def install_hls_stream_wiring() -> None:")
+        end = installer.index("# PSLINK_GOOGLE_RETIRED_ASR_CLEANUP_V1", start)
+        function = installer[start:end]
+        self.assertIn("PSLINK_AUDIO_ALWAYS_REPAIR_NATIVE_BRIDGE_V2", function)
+        self.assertIn("subprocess.run([sys.executable, str(overlay)], cwd=ROOT, check=True)", function)
+        self.assertIn("decodedAudioSampleCallback", function)
+        self.assertIn("psLinkAudioDialogueTranslator?.offerPcm", function)
+
+    def test_google_pcm_writer_is_nonblocking_and_reports_pipe_failures(self):
+        engine = self.read("mobile/src/main/java/com/pslink/mobile/GoogleMlKitStreamingAsr.kt")
+        self.assertIn("pcmQueue.offer(copy)", engine)
+        self.assertNotIn("pcmQueue.put(pcm.copyOf())", engine)
+        self.assertIn("تعذر إرسال PCM إلى Google ML Kit عبر مجرى الصوت", engine)
+        self.assertIn("recognition stream ended unexpectedly", engine)
+        self.assertIn("STATUS_POLL_LIMIT = 600", engine)
+
+    def test_pcm_format_validation_is_visible_and_supports_multichannel_downmix(self):
+        pipeline = self.read("mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt")
+        self.assertIn("channels !in 1..8", pipeline)
+        self.assertIn("invalidPcmReported", pipeline)
+        self.assertIn("MAX_SUPPORTED_PCM_CHANNELS = 8", pipeline)
+        self.assertIn("sampleRate !in 8_000..96_000", pipeline)
+        self.assertIn("sum.toDouble() / channels", pipeline)
+
+    def test_google_stream_errors_end_the_stuck_running_worker(self):
+        pipeline = self.read("mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt")
+        self.assertIn("recognizerFailure.compareAndSet(null, error)", pipeline)
+        self.assertIn("recognizerFailure.getAndSet(null)", pipeline)
+        self.assertIn("تعطل مجرى Google الصوتي", pipeline)
+
+    def test_google_pcm_queue_gap_resets_recognition_context(self):
+        pipeline = self.read("mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt")
+        engine = self.read("mobile/src/main/java/com/pslink/mobile/GoogleMlKitStreamingAsr.kt")
+        self.assertIn("if (!asr.addPcm16Le(mono16kPcm, TARGET_SAMPLE_RATE))", pipeline)
+        self.assertIn("audioDiscontinuity.set(true)", pipeline)
+        self.assertIn("Returns false when a queue gap occurred", engine)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
