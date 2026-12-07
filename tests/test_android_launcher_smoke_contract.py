@@ -34,5 +34,26 @@ class AndroidLauncherSmokeContract(unittest.TestCase):
     def test_source_gate_runs_this_contract(self):
         gate = (ROOT / "scripts/check-source.sh").read_text()
         self.assertIn("python3 tests/test_android_launcher_smoke_contract.py", gate)
+    def test_workflow_uses_the_repo_owned_emulator_runner(self):
+        workflow = (ROOT / ".github/workflows/android.yml").read_text()
+        self.assertIn('"emulator" \\', workflow)
+        self.assertIn('"system-images;android-35;google_apis;x86_64"', workflow)
+        self.assertIn("Enable KVM for Android emulator", workflow)
+        self.assertIn("bash .github/scripts/run-mobile-emulator-smoke.sh", workflow)
+        self.assertNotIn("reactivecircus/android-emulator-runner", workflow)
+
+    def test_emulator_runner_waits_for_input_and_framework_services(self):
+        runner = (ROOT / ".github/scripts/run-mobile-emulator-smoke.sh").read_text()
+        self.assertIn("getprop sys.boot_completed", runner)
+        self.assertIn("shell service check input", runner)
+        self.assertIn("shell service check activity", runner)
+        self.assertIn("shell service check package", runner)
+        self.assertIn("shell settings get global window_animation_scale", runner)
+        self.assertLess(runner.index("shell service check input"), runner.index("shell input keyevent 82"))
+        self.assertLess(runner.index("shell service check package"), runner.index("shell input keyevent 82"))
+        self.assertIn("bash .github/scripts/smoke-test-mobile.sh", runner)
+        self.assertIn("Android emulator log (last 250 lines)", runner)
+
+
 if __name__ == "__main__":
     unittest.main()

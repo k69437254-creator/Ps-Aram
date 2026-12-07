@@ -50,7 +50,9 @@ jobs:
             "platforms;android-35" \
             "build-tools;35.0.0" \
             "ndk;28.2.13676358" \
-            "cmake;3.22.1"
+            "cmake;3.22.1" \
+            "emulator" \
+            "system-images;android-35;google_apis;x86_64"
 
       - name: Install native protobuf compiler
         run: |
@@ -120,21 +122,26 @@ jobs:
         id: build_mobile
         run: bash ./gradlew --no-daemon --stacktrace :mobile:assembleDebug
 
+      - name: Enable KVM for Android emulator
+        run: |
+          set -Eeuo pipefail
+          if [[ -e /dev/kvm ]]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+            sudo chmod 0666 /dev/kvm
+            if [[ -r /dev/kvm && -w /dev/kvm ]]; then
+              echo "KVM is available to the GitHub Actions runner."
+            else
+              echo "WARNING: KVM permissions could not be enabled; smoke runner will use software emulation."
+            fi
+          else
+            echo "WARNING: /dev/kvm is absent; smoke runner will use software emulation."
+          fi
+
       - name: Smoke test PS Link Mobile launcher on Android emulator
         if: ${{ steps.build_mobile.outcome == 'success' }}
-        uses: reactivecircus/android-emulator-runner@v2
-        env:
-          ANDROID_I_WANT_MY_TCG: "yes"
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_5
-          force-avd-creation: false
-          emulator-options: -no-snapshot-load -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
-          emulator-boot-timeout: 1200
-          disable-animations: true
-          script: bash .github/scripts/smoke-test-mobile.sh
+        run: bash .github/scripts/run-mobile-emulator-smoke.sh
 
       # Build TV independently after a mobile attempt so a phone failure does not
       # hide the separate companion-app result. The job still fails if mobile fails.
