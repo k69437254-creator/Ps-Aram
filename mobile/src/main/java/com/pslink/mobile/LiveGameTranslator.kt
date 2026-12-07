@@ -71,6 +71,7 @@ class LiveGameTranslator(
     companion object {
         val languages = listOf(
             Language("الإنجليزية", TranslateLanguage.ENGLISH, Script.LATIN),
+            Language("التركية", TranslateLanguage.TURKISH, Script.LATIN),
             Language("اليابانية", TranslateLanguage.JAPANESE, Script.JAPANESE),
             Language("الصينية", TranslateLanguage.CHINESE, Script.CHINESE),
             Language("الكورية", TranslateLanguage.KOREAN, Script.KOREAN),
@@ -111,6 +112,7 @@ class LiveGameTranslator(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val gameTranslationPackStore = GameTranslationPackStore(activity.applicationContext)
     private var enabled = false
     private var language = languages.first()
     private var loop: Job? = null
@@ -256,7 +258,9 @@ class LiveGameTranslator(
 
     fun close() {
         stop()
-        scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+        val scopeJob = scope.coroutineContext[kotlinx.coroutines.Job]
+        scopeJob?.invokeOnCompletion { gameTranslationPackStore.close() }
+        scopeJob?.cancel()
     }
 
     private fun beginLoop() {
@@ -398,7 +402,13 @@ class LiveGameTranslator(
                                     } else {
                                         emptyFrameCount = 0
                                         val captions = resolveCaptionLines(detected) { original ->
-                                            translator.translate(original).awaitResult().trim()
+                                            // PSLINK_OCR_GAME_PACK_LOOKUP_V1: exact/reviewed pack text first, existing ML Kit fallback second.
+                                            val packTranslation = withContext(Dispatchers.IO) {
+                                                runCatching {
+                                                    gameTranslationPackStore.lookupArabicTranslation(original, activeLanguage.code)
+                                                }.getOrNull()
+                                            }
+                                            packTranslation ?: translator.translate(original).awaitResult().trim()
                                         }
                                         publishCaptionGeometry(captions, samplePtsNs)
                                     }

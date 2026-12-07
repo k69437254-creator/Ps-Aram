@@ -90,6 +90,11 @@ need mobile/src/main/java/com/pslink/mobile/GoogleMlKitStreamingAsr.kt 'AudioSou
 need mobile/src/main/java/com/pslink/mobile/GoogleMlKitStreamingAsr.kt 'SpeechRecognizerOptions.Mode.MODE_BASIC'
 need mobile/src/main/java/com/pslink/mobile/GoogleMlKitStreamingAsr.kt 'PSLINK_GOOGLE_PFD_REALTIME_PACER_V1'
 need mobile/src/main/java/com/pslink/mobile/GameDialogueLexicon.kt 'contextualOverride'
+need mobile/src/main/java/com/pslink/mobile/GameTranslationPackStore.kt 'PSLINK_GAME_TRANSLATION_PACK_STORE_V1'
+need mobile/src/main/java/com/pslink/mobile/LiveGameTranslator.kt 'PSLINK_OCR_GAME_PACK_LOOKUP_V1'
+need mobile/src/main/java/com/pslink/mobile/PlatformHubActivity.kt 'PSLINK_GAME_PACK_LIBRARY_UI_V1'
+need mobile/src/main/java/com/pslink/mobile/GamePackTextMatcher.kt 'MIN_ACCEPTED_SIMILARITY = 0.92'
+# PSLINK_GAME_TRANSLATION_PACK_OCR_V1
 need mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt 'PSLINK_AUDIO_SENTENCE_COALESCER_V4'
 need mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt 'firstPcmReported'
 need mobile/src/main/java/com/pslink/mobile/PlatformHubActivity.kt 'PSLINK_TRANSLATION_MODE_SHARED_PREFS_FIX_V1'
