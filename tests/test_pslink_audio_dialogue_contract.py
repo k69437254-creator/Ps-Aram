@@ -82,6 +82,16 @@ class GoogleAudioDialogueContracts(unittest.TestCase):
         self.assertIn("normalizedPhraseTranslations[normalized]?.let { return it }", lexicon)
         self.assertIn("private val normalizedPhraseTranslations = phraseTranslations.entries.associate", lexicon)
 
+    def test_bootstrap_restores_pinned_chiaki_tree_before_overlay_generation(self):
+        bootstrap = self.read("scripts/bootstrap.sh")
+        reset_marker = "PSLINK_BOOTSTRAP_RESTORE_PINNED_SOURCE_V1"
+        self.assertIn(reset_marker, bootstrap)
+        self.assertIn('git diff --binary "$PIN" > "$BACKUP_PATCH"', bootstrap)
+        reset_pos = bootstrap.index('git reset --hard "$PIN"')
+        prepare_pos = bootstrap.index('python3 scripts/prepare_upstream.py')
+        self.assertLess(reset_pos, prepare_pos)
+        self.assertIn('git rev-parse HEAD', bootstrap[reset_pos:prepare_pos])
+
     def test_bootstrap_does_not_restore_retired_asr(self):
         bootstrap = self.read("scripts/prepare_upstream.py")
         installer = self.read("scripts/prepare_pslink_audio_dialogue.py")
@@ -111,8 +121,14 @@ class GoogleAudioDialogueContracts(unittest.TestCase):
         function = installer[start:end]
         self.assertIn("PSLINK_AUDIO_ALWAYS_REPAIR_NATIVE_BRIDGE_V2", function)
         self.assertIn("subprocess.run([sys.executable, str(overlay)], cwd=ROOT, check=True)", function)
-        self.assertIn("decodedAudioSampleCallback", function)
-        self.assertIn("psLinkAudioDialogueTranslator?.offerPcm", function)
+        self.assertIn('if "decodedAudioSampleCallback" not in source:', function)
+        self.assertNotIn("psLinkAudioDialogueTranslator?.offerPcm", function)
+
+        patch_start = installer.index("def patch_stream_activity() -> None:")
+        patch_end = installer.index("def patch_layout()", patch_start)
+        stream_patch = installer[patch_start:patch_end]
+        self.assertIn("if AUDIO_OFFER not in source:", stream_patch)
+        self.assertIn("Google PCM offer was not installed exactly once before TV/HLS forwarding", stream_patch)
 
     def test_google_pcm_writer_is_nonblocking_and_reports_pipe_failures(self):
         engine = self.read("mobile/src/main/java/com/pslink/mobile/GoogleMlKitStreamingAsr.kt")

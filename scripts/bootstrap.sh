@@ -46,6 +46,31 @@ if ! git cat-file -e "$PIN^{commit}" 2>/dev/null; then
 fi
 
 git switch --detach "$PIN"
+
+# PSLINK_BOOTSTRAP_RESTORE_PINNED_SOURCE_V1
+# `git switch` does not discard a dirty worktree when HEAD already equals PIN.
+# Preserve any tracked delta outside the Chiaki checkout, then restore the exact
+# pinned tree before running generators so stale overlays cannot break anchors.
+if ! git diff --quiet "$PIN" --; then
+  BACKUP_DIR="$ROOT/.pslink-backups/chiaki-bootstrap-reset"
+  mkdir -p "$BACKUP_DIR"
+  BACKUP_PATCH="$BACKUP_DIR/$(date +%Y%m%d-%H%M%S)-$$.patch"
+  git diff --binary "$PIN" > "$BACKUP_PATCH"
+  [[ -s "$BACKUP_PATCH" ]] || {
+    echo "ERROR: Chiaki source differs from PIN but its backup patch is empty." >&2
+    exit 7
+  }
+  echo "Saved pre-bootstrap Chiaki source changes: $BACKUP_PATCH"
+fi
+
+git reset --hard "$PIN"
+
+# Do not run generators against a leftover modified StreamActivity or JNI source.
+if [[ "$(git rev-parse HEAD)" != "$PIN" ]] || ! git diff --quiet "$PIN" --; then
+  echo "ERROR: Chiaki source did not return to the exact pinned tree." >&2
+  exit 8
+fi
+
 git submodule sync --recursive
 git submodule update --init --recursive
 
