@@ -48,9 +48,11 @@ class AudioCaptionUiRepairTests(unittest.TestCase):
         self.assertIn("بانتظار صوت اللعبة المفكوك من Chiaki", translator)
         audio_overlay = read("scripts/prepare_pslink_audio_dialogue.py")
         self.assertIn("psLinkAudioDialogueTranslator?.offerPcm(data, sampleRate, channels, ptsNs)", audio_overlay)
-        self.assertIn("PSLINK_AUDIO_STATUS_VISIBILITY_FIX_V2", audio_overlay)
-        self.assertIn("binding.psLinkCaptionText.isGone = true", audio_overlay)
-        self.assertNotIn("binding.psLinkCaptionText.isGone = false", audio_overlay)
+        self.assertIn("PSLINK_AUDIO_STATUS_DIAGNOSTICS_VISIBILITY_V3", audio_overlay)
+        self.assertIn("val showAudioDiagnostics", audio_overlay)
+        self.assertIn("binding.psLinkCaptionText.isGone = !showAudioDiagnostics", audio_overlay)
+        self.assertIn("لم يستقبل صوت PCM", translator)
+        self.assertIn("لم يُخرج نصًا إنجليزيًا", translator)
 
     def test_gameplay_toolbar_is_scrollable_visible_and_has_mode_selector(self):
         upstream = read("scripts/prepare_pslink_upstream.py")
@@ -72,7 +74,7 @@ class AudioCaptionUiRepairTests(unittest.TestCase):
         self.assertIn("PSLINK_AUDIO_SENTENCE_COALESCER_V4", feature_gate)
         self.assertIn("PSLINK_AUDIO_TRANSLATION_SESSION_V3", feature_gate)
         self.assertIn("firstPcmReported", feature_gate)
-        self.assertIn("PSLINK_AUDIO_STATUS_VISIBILITY_FIX_V2", feature_gate)
+        self.assertIn("PSLINK_AUDIO_STATUS_DIAGNOSTICS_VISIBILITY_V3", feature_gate)
 
 
 if __name__ == "__main__":

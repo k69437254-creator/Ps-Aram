@@ -17,7 +17,7 @@ GOOGLE_SPEECH_DEP = 'implementation("com.google.mlkit:genai-speech-recognition:1
 GOOGLE_NOTICE = "## Live English game-audio transcription — Google ML Kit GenAI Speech Recognition\n\nPS-Link uses Google's `com.google.mlkit:genai-speech-recognition:1.0.0-alpha2` SDK in Basic mode for on-device English speech recognition from decoded Chiaki PCM through a custom `ParcelFileDescriptor` stream. The app does not open the device microphone and does not use Android's platform `SpeechRecognizer`. Recognized English text is translated with the project's Google ML Kit Translation dependency.\n\nGoogle currently documents this speech API as Alpha. Availability and API compatibility may change; the app checks feature/model availability before starting and does not fall back to any other ASR or cloud service. See: https://developers.google.com/ml-kit/genai/speech-recognition/android\n\nThe PS-Link American-dialogue dictionary is original project code. It interprets reviewed phrases and narrow dialogue contexts after recognition; it does not train or modify Google's model weights and does not claim to provide custom speech-recognition biasing.\n"
 HLS_CALL = "com.pslink.mobile.capture.ChiakiPcmHlsBridge.publish(data, sampleRate, channels, ptsNs)"
 AUDIO_OFFER = "psLinkAudioDialogueTranslator?.offerPcm(data, sampleRate, channels, ptsNs)"
-AUDIO_STATUS_VISIBILITY_MARKER = "PSLINK_AUDIO_STATUS_VISIBILITY_FIX_V2"
+AUDIO_STATUS_VISIBILITY_MARKER = "PSLINK_AUDIO_STATUS_DIAGNOSTICS_VISIBILITY_V3"
 
 
 def read(path: Path) -> str:
@@ -237,11 +237,16 @@ def patch_stream_activity() -> None:
 \t\t\t\tbinding.psLinkCaptionOverlay.setCaptions(binding.surfaceView, captions)
 \t\t\t\tbinding.psLinkCaptionText.text = if(captions.isEmpty()) "" else "ترجمة الحوار الصوتي الإنجليزي"
 \t\t\t\tbinding.psLinkCaptionText.isGone = true
-\t\t\t\t// PSLINK_AUDIO_STATUS_VISIBILITY_FIX_V2
+\t\t\t\t// PSLINK_AUDIO_STATUS_DIAGNOSTICS_VISIBILITY_V3
 \t\t\t} },
 \t\t\t{ status -> runOnUiThread {
 \t\t\t\tbinding.psLinkCaptionText.text = status
-\t\t\t\tbinding.psLinkCaptionText.isGone = true
+\t\t\t\tval showAudioDiagnostics = status.contains("تعذر") || status.contains("خطأ") ||
+\t\t\t\t\tstatus.contains("جارٍ") || status.contains("بانتظار") ||
+\t\t\t\t\tstatus.contains("تم استقبال صوت اللعبة") || status.contains("وصل صوت PCM") ||
+\t\t\t\t\tstatus.contains("لم يستقبل صوت PCM") || status.contains("لم يُخرج نصًا") ||
+\t\t\t\t\tstatus.contains("تعرّف Google ML Kit")
+\t\t\t\tbinding.psLinkCaptionText.isGone = !showAudioDiagnostics
 \t\t\t\tif(!psLinkAudioDialogueTranslator?.isRunning.orFalse()) binding.psLinkAudioTranslateButton.text = "ترجمة صوتية"
 \t\t\t} })
 \t\tbinding.psLinkAudioTranslateButton.setOnClickListener { togglePsLinkAudioDialogueTranslation() }
@@ -278,6 +283,8 @@ def patch_stream_activity() -> None:
 \t\t\t}
 \t\t\tengine.start()
 \t\t\tbinding.psLinkAudioTranslateButton.text = "إيقاف الصوت"
+\t\t\tbinding.psLinkCaptionText.text = "جارٍ تشغيل محرك الترجمة الصوتية…"
+\t\t\tbinding.psLinkCaptionText.isGone = false
 \t\t}
 \t}
 

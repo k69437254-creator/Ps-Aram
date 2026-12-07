@@ -34,6 +34,18 @@ class GoogleAudioDialogueContracts(unittest.TestCase):
         self.assertNotIn("AudioRecord", engine)
         self.assertNotIn("android.speech", engine + pipeline)
 
+    def test_live_recognition_waits_for_google_model_if_preload_is_incomplete(self):
+        engine = self.read("mobile/src/main/java/com/pslink/mobile/GoogleMlKitStreamingAsr.kt")
+        start = engine.index("fun loadAndStart()")
+        end = engine.index("/** Called by the dialogue worker", start)
+        runtime_start = engine[start:end]
+        self.assertIn("PSLINK_GOOGLE_SPEECH_MODEL_RUNTIME_ENSURE_V1", runtime_start)
+        self.assertIn("ensureModelDownloaded(", runtime_start)
+        self.assertIn("warmup = false", runtime_start)
+        self.assertIn("status = runBlocking { recognizer.checkStatus() }", runtime_start)
+        self.assertIn("runBlocking { recognizer.warmup() }", runtime_start)
+        self.assertIn("warmup: Boolean = true", engine)
+
     def test_google_engine_does_not_request_microphone_permission(self):
         manifest = self.read("mobile/src/main/AndroidManifest.xml")
         self.assertNotIn("android.permission.RECORD_AUDIO", manifest)

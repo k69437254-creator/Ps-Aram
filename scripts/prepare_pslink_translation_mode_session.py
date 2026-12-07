@@ -13,6 +13,7 @@ STREAM = CHI / "android/app/src/main/java/com/metallic/chiaki/stream/StreamActiv
 LAYOUT = CHI / "android/app/src/main/res/layout/activity_stream.xml"
 MARKER = "PSLINK_TRANSLATION_MODE_SESSION_HELPER_V1"
 AUTO_MARKER = "PSLINK_AUTO_TRANSLATION_PER_SESSION_V1"
+# PSLINK_AUDIO_MODE_START_STATUS_VISIBILITY_V1
 AUDIO_MARKER = "PSLINK_AUDIO_DIALOGUE_STREAM_WIRING_V1"
 
 
@@ -80,11 +81,13 @@ def dispatcher_method(indent: str) -> str:
         f'{i}\t\tval audioEngine = psLinkAudioDialogueTranslator\n'
         f'{i}\t\tif (audioEngine == null) {{\n'
         f'{i}\t\t\tbinding.psLinkCaptionText.text = "محرك الترجمة الصوتية غير جاهز"\n'
+        f'{i}\t\t\tbinding.psLinkCaptionText.isGone = false\n'
         f'{i}\t\t\treturn\n'
         f'{i}\t\t}}\n'
         f'{i}\t\tif (!audioEngine.isRunning) audioEngine.start()\n'
         f'{i}\t\tbinding.psLinkAudioTranslateButton.text = "إيقاف الصوت"\n'
         f'{i}\t\tbinding.psLinkCaptionText.text = "جارٍ تجهيز الترجمة الصوتية…"\n'
+        f'{i}\t\tbinding.psLinkCaptionText.isGone = false\n'
         f'{i}\t}} else {{\n'
         f'{i}\t\tif (psLinkAudioDialogueTranslator?.isRunning == true) psLinkAudioDialogueTranslator?.stop()\n'
         f'{i}\t\tbinding.psLinkAudioTranslateButton.text = "ترجمة صوتية"\n'

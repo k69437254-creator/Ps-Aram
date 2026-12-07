@@ -30,6 +30,15 @@ class AudioDialogueRuntimeRepairTests(unittest.TestCase):
         self.assertIn("تعرّف Google ML Kit على جملة حوار إنجليزية", engine)
         self.assertIn("أُرسلت الترجمة العربية إلى شاشة اللعبة", engine)
 
+    def test_audio_pipeline_reports_pcm_and_google_result_timeouts(self):
+        engine = read("mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt")
+        self.assertIn("PSLINK_AUDIO_PIPELINE_WATCHDOG_V1", engine)
+        self.assertIn("PCM_ARRIVAL_TIMEOUT_MS = 5_000L", engine)
+        self.assertIn("SPEECH_RESULT_TIMEOUT_MS = 12_000L", engine)
+        self.assertIn("محرك Google يعمل، لكنه لم يستقبل صوت PCM من Chiaki", engine)
+        self.assertIn("وصل صوت PCM من Chiaki، لكن Google ML Kit لم يُخرج نصًا إنجليزيًا بعد", engine)
+        self.assertIn("audioGenerationStartedAtMs", engine)
+
     def test_audio_captions_use_the_dedicated_text_only_renderer(self):
         view = read("mobile/src/main/java/com/pslink/mobile/LiveCaptionOverlayView.kt")
         on_draw = view.split("override fun onDraw(canvas: Canvas)", 1)[1].split(
@@ -50,6 +59,9 @@ class AudioDialogueRuntimeRepairTests(unittest.TestCase):
         feature_gate = read("scripts/check-pslink-features.sh")
         self.assertIn("test_pslink_audio_dialogue_runtime_repair.py", source_gate)
         self.assertIn("PSLINK_AUDIO_QUEUE_DROP_OLDEST_V2", feature_gate)
+        self.assertIn("PSLINK_AUDIO_PIPELINE_WATCHDOG_V1", feature_gate)
+        self.assertIn("PSLINK_GOOGLE_SPEECH_MODEL_RUNTIME_ENSURE_V1", feature_gate)
+        self.assertIn("PSLINK_AUDIO_STATUS_DIAGNOSTICS_VISIBILITY_V3", feature_gate)
         self.assertIn("PSLINK_AUDIO_CAPTION_RENDER_DISPATCH_V1", feature_gate)
         self.assertIn("PSLINK_OCR_GUARD_FOR_AUDIO_MODE_V1", feature_gate)
 

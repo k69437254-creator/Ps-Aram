@@ -71,6 +71,8 @@ class LiveAudioDialogueTranslator(
     private val translationEpoch = AtomicLong(0L)
     // PSLINK_AUDIO_SENTENCE_COALESCER_V4: translate only complete utterances, never evolving partial hypotheses.
     private val firstPcmReported = AtomicBoolean(false)
+    private val firstPcmAtElapsedMs = AtomicLong(0L)
+    private val audioGenerationStartedAtMs = AtomicLong(0L)
     private val droppedPcmChunks = AtomicLong(0L)
     // PSLINK_AUDIO_QUEUE_DISCONTINUITY_RESET_V1: never join ASR text across dropped PCM.
     private val audioDiscontinuity = AtomicBoolean(false)
@@ -151,6 +153,8 @@ class LiveAudioDialogueTranslator(
         queue.clear()
         audioDiscontinuity.set(false)
         firstPcmReported.set(false)
+        firstPcmAtElapsedMs.set(0L)
+        audioGenerationStartedAtMs.set(SystemClock.elapsedRealtime())
         accepting.set(true)
         val workerId = workerIds.incrementAndGet()
         activeWorkerId.set(workerId)
@@ -187,6 +191,7 @@ class LiveAudioDialogueTranslator(
             accepted
         }
         if (queued && firstPcmReported.compareAndSet(false, true)) {
+            firstPcmAtElapsedMs.set(SystemClock.elapsedRealtime())
             emitStatus("تم استقبال صوت اللعبة من Chiaki؛ يجري تحليل الحوار…")
         }
     }
@@ -194,6 +199,9 @@ class LiveAudioDialogueTranslator(
     fun pause() {
         if (!running.get()) return
         accepting.set(false)
+        audioGenerationStartedAtMs.set(0L)
+        firstPcmReported.set(false)
+        firstPcmAtElapsedMs.set(0L)
         streamGeneration.incrementAndGet()
         queue.clear()
         audioDiscontinuity.set(false)
@@ -203,11 +211,19 @@ class LiveAudioDialogueTranslator(
     }
 
     fun resume() {
-        if (running.get() && !closed.get()) accepting.set(true)
+        if (running.get() && !closed.get()) {
+            firstPcmReported.set(false)
+            firstPcmAtElapsedMs.set(0L)
+            audioGenerationStartedAtMs.set(SystemClock.elapsedRealtime())
+            accepting.set(true)
+        }
     }
 
     fun stop() {
         accepting.set(false)
+        audioGenerationStartedAtMs.set(0L)
+        firstPcmReported.set(false)
+        firstPcmAtElapsedMs.set(0L)
         queue.clear()
         audioDiscontinuity.set(false)
         streamGeneration.incrementAndGet()
@@ -390,6 +406,9 @@ class LiveAudioDialogueTranslator(
         // ASR emits text, not PCM; retain every completed segment in FIFO order.
         val recognizedSegments = LinkedBlockingQueue<RecognizedSegment>()
         val lastPartialActivityAtMs = AtomicLong(0L)
+        val phraseCountAtWorkerStart = recognizedPhraseCount.get()
+        var pcmArrivalWarningReported = false
+        var speechResultWarningReported = false
         var currentGeneration = -1L
 
         try {
@@ -447,6 +466,7 @@ class LiveAudioDialogueTranslator(
                 "Google ML Kit Speech Recognition Basic جاهز؛ بانتظار صوت اللعبة المفكوك من Chiaki…"
             })
 
+            val recognitionLoopStartedAtMs = SystemClock.elapsedRealtime()
             var pendingUtterance = ""
             var pendingUtteranceAtMs = 0L
 
@@ -528,7 +548,25 @@ class LiveAudioDialogueTranslator(
                     }
                 }
 
+                // PSLINK_AUDIO_PIPELINE_WATCHDOG_V1: make a silent/broken stage visible.
                 val nowElapsedMs = SystemClock.elapsedRealtime()
+                val generationStartedAtMs = audioGenerationStartedAtMs.get()
+                if (accepting.get() && !firstPcmReported.get() && !pcmArrivalWarningReported &&
+                    generationStartedAtMs > 0L && nowElapsedMs - generationStartedAtMs >= PCM_ARRIVAL_TIMEOUT_MS) {
+                    pcmArrivalWarningReported = true
+                    emitStatus("محرك Google يعمل، لكنه لم يستقبل صوت PCM من Chiaki خلال المهلة. مسار التقاط صوت اللعبة لا يرسل عينات إلى محرك الترجمة.")
+                }
+                val latestSpeechSignalAtMs = maxOf(
+                    recognitionLoopStartedAtMs,
+                    firstPcmAtElapsedMs.get(),
+                    lastPartialActivityAtMs.get()
+                )
+                if (accepting.get() && firstPcmReported.get() && !speechResultWarningReported &&
+                    recognizedPhraseCount.get() == phraseCountAtWorkerStart &&
+                    nowElapsedMs - latestSpeechSignalAtMs >= SPEECH_RESULT_TIMEOUT_MS) {
+                    speechResultWarningReported = true
+                    emitStatus("وصل صوت PCM من Chiaki، لكن Google ML Kit لم يُخرج نصًا إنجليزيًا بعد. افحص جاهزية نموذج التعرف ومستوى صوت اللعبة.")
+                }
                 val lastSpeechActivityAtMs = maxOf(
                     pendingUtteranceAtMs,
                     lastPartialActivityAtMs.get()
@@ -836,6 +874,8 @@ class LiveAudioDialogueTranslator(
         private const val MAX_TRANSLATED_CHARS = 700
         private const val DUPLICATE_WINDOW_MS = 1_200L
         private const val SENTENCE_QUIET_WINDOW_MS = 420L
+        private const val PCM_ARRIVAL_TIMEOUT_MS = 5_000L
+        private const val SPEECH_RESULT_TIMEOUT_MS = 12_000L
         private const val MAX_AUDIO_CAPTION_HISTORY = 3
         private const val MAX_DIALOGUE_CONTEXT = 5
     }

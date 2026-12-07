@@ -70,10 +70,21 @@ internal class GoogleMlKitStreamingAsr(
             if (Build.VERSION.SDK_INT < MIN_BASIC_API) {
                 throw IllegalStateException("Google ML Kit Speech Recognition Basic requires Android API $MIN_BASIC_API or newer")
             }
-            val status = runBlocking { recognizer.checkStatus() }
+            // PSLINK_GOOGLE_SPEECH_MODEL_RUNTIME_ENSURE_V1: the gameplay session must
+            // tolerate the model still downloading; the hub preloader is only an optimization.
+            var status = runBlocking { recognizer.checkStatus() }
+            if (status != FeatureStatus.AVAILABLE) {
+                onStatus("نموذج Google الصوتي غير جاهز بعد؛ جارٍ التحقق من تنزيله قبل بدء التعرف…")
+                ensureModelDownloaded(
+                    appContext,
+                    reportStatus = { message -> onStatus(message) },
+                    warmup = false
+                )
+                status = runBlocking { recognizer.checkStatus() }
+            }
             if (status != FeatureStatus.AVAILABLE) {
                 throw IllegalStateException(
-                    "Google ML Kit Speech Recognition Basic is not ready (status=$status). Prepare its model before starting the game."
+                    "Google ML Kit Speech Recognition Basic is not ready after model preparation (status=$status)."
                 )
             }
             runBlocking { recognizer.warmup() }
@@ -216,7 +227,7 @@ internal class GoogleMlKitStreamingAsr(
 
         /** Downloads Google's local Basic speech model, then warms up the recognizer. */
         @OptIn(ExperimentalAtomicApi::class)
-        fun ensureModelDownloaded(context: Context, reportStatus: (String) -> Unit = {}) {
+        fun ensureModelDownloaded(context: Context, warmup: Boolean = true, reportStatus: (String) -> Unit = {}) {
             if (Build.VERSION.SDK_INT < MIN_BASIC_API) {
                 throw IllegalStateException("Google ML Kit Speech Recognition Basic requires Android API $MIN_BASIC_API or newer")
             }
@@ -257,7 +268,7 @@ internal class GoogleMlKitStreamingAsr(
                             "Google ML Kit Speech Recognition Basic is unavailable on this device (status=$status). No other ASR or cloud fallback is enabled."
                         )
                     }
-                    client.warmup()
+                    if (warmup) client.warmup()
                 }
                 reportStatus("نموذج Google ML Kit Speech Recognition Basic جاهز على الجهاز.")
             } finally {
