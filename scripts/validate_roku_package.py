@@ -76,15 +76,34 @@ def main() -> None:
             main_source = archive.read("source/main.brs").decode("utf-8")
             if 'scene = screen.CreateScene("MainScene")' not in main_source:
                 fail("Main must create the MainScene receiver")
-            for marker in ("scene.phoneHost = config.phoneHost", "scene.pairingCode = config.pairingCode"):
+            if 'scene.callFunc("startPairing")' not in main_source:
+                fail("Main must invoke startPairing after loading the saved pairing configuration")
+            # Main first loads safe defaults from receiver-config.json, then lets
+            # saved Roku Registry values override them before assigning the Scene fields.
+            # Validate that real data flow rather than requiring a nonexistent direct
+            # config-to-scene assignment.
+            for marker in (
+                'if config.phoneHost <> invalid then phoneHost = config.phoneHost.ToStr()',
+                'if config.pairingCode <> invalid then pairingCode = config.pairingCode.ToStr()',
+                'if settings.Exists("phoneHost") then phoneHost = settings.Read("phoneHost")',
+                'if settings.Exists("pairingCode") then pairingCode = settings.Read("pairingCode")',
+                'scene.phoneHost = phoneHost',
+                'scene.pairingCode = pairingCode',
+            ):
                 if marker not in main_source:
-                    fail(f"Main must initialize pairing field: {marker}")
+                    fail(f"Main must load and initialize pairing field: {marker}")
+
+            # The current implementation explicitly invokes the SceneGraph
+            # function from main.brs; it does not observe phoneHost/pairingCode.
+            scene_xml = archive.read("components/MainScene.xml").decode("utf-8")
+            if '<function name="startPairing" />' not in scene_xml:
+                fail("MainScene must expose startPairing to the Main entry point")
 
             scene_source = archive.read("components/MainScene.brs").decode("utf-8")
             for marker in (
-                'm.top.observeField("phoneHost", "startPairing")',
-                'm.top.observeField("pairingCode", "startPairing")',
-                "sub startPairing()",
+                "function startPairing()",
+                "m.task.host = host",
+                "m.task.code = code",
                 'm.task.control = "RUN"',
             ):
                 if marker not in scene_source:

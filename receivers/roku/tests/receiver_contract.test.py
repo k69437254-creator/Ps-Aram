@@ -89,6 +89,31 @@ print("PASS: Roku secure-proxy and legacy-LAN source-contract checks.")
 main_source = (root / "receivers/roku/source/main.brs").read_text()
 assert 'roRegistrySection", "PSLinkSettings"' in main_source
 assert 'scene.callFunc("startPairing")' in main_source
+for marker in (
+    'if config.phoneHost <> invalid then phoneHost = config.phoneHost.ToStr()',
+    'if config.pairingCode <> invalid then pairingCode = config.pairingCode.ToStr()',
+    'if settings.Exists("phoneHost") then phoneHost = settings.Read("phoneHost")',
+    'if settings.Exists("pairingCode") then pairingCode = settings.Read("pairingCode")',
+    'scene.phoneHost = phoneHost',
+    'scene.pairingCode = pairingCode',
+):
+    assert marker in main_source, f"Roku main pairing data flow missing: {marker}"
+
+scene = (root / "receivers/roku/source/MainScene.brs").read_text()
+assert "function startPairing()" in scene
+assert "sub startPairing()" not in scene
+
+validator = (root / "scripts/validate_roku_package.py").read_text()
+assert 'scene.phoneHost = phoneHost' in validator
+assert 'scene.pairingCode = pairingCode' in validator
+assert 'scene.phoneHost = config.phoneHost' not in validator
+assert 'scene.callFunc("startPairing")' in validator
+assert '<function name="startPairing" />' in validator
+assert 'm.task.host = host' in validator
+assert 'm.task.code = code' in validator
+assert 'function startPairing()' in validator
+assert 'sub startPairing()' not in validator
+assert 'm.top.observeField("phoneHost", "startPairing")' not in validator
 assert '<function name="startPairing" />' in (root / "receivers/roku/source/MainScene.xml").read_text()
 assert 'StandardKeyboardDialog' in scene
 assert 'keyboardDomain = "numeric"' in scene

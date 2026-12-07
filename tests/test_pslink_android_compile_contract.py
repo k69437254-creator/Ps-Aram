@@ -97,6 +97,17 @@ class AndroidKotlinCompileContractTests(unittest.TestCase):
         self.assertIn("implementation(libs.activity.ktx)", gradle)
         self.assertRegex(versions, r"(?m)^activity-ktx\s*=")
 
+    def test_room_ksp_compiler_matches_runtime_and_handles_ksp2_unit_returns(self) -> None:
+        versions = self.read("gradle/libs.versions.toml")
+        self.assertRegex(versions, r'(?m)^room = "2\.8\.5"$')
+        for alias in ("room-runtime", "room-compiler", "room-ktx"):
+            with self.subTest(room_artifact=alias):
+                self.assertRegex(
+                    versions,
+                    rf'(?m)^{alias} = \{{ module = "androidx\.room:[^"]+", version\.ref = "room" \}}$',
+                )
+        self.assertEqual(len(re.findall(r"(?m)^room = ", versions)), 1)
+
     def test_source_gate_compiles_and_runs_this_contract(self) -> None:
         gate = self.read("scripts/check-source.sh")
         self.assertIn(
