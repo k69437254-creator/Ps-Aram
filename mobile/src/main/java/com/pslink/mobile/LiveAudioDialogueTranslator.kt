@@ -43,6 +43,9 @@ class LiveAudioDialogueTranslator(
     private val onStatus: (String) -> Unit
 ) : AutoCloseable {
     private val appContext = context.applicationContext
+    private val dialogueCorpusStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        LocalDialogueCorpusStore(appContext)
+    }
     private data class PcmChunk(
         val bytes: ByteArray,
         val sampleRate: Int,
@@ -311,9 +314,14 @@ class LiveAudioDialogueTranslator(
                     }
 
                     // PSLINK_AMERICAN_CONTEXT_DICTIONARY_V1: only reviewed exact/contextual matches override Google text translation.
+                    // Private local lookup: only context metadata reaches the phrase rules.
+                    val corpusContext = runCatching {
+                        dialogueCorpusStore.lookupContext(request.text, request.previousDialogue)
+                    }.getOrDefault(DialogueContextSnapshot.UNKNOWN)
                     val contextualArabic = GameDialogueLexicon.contextualOverride(
                         request.text,
-                        request.previousDialogue
+                        request.previousDialogue,
+                        corpusContext
                     )
                     if (!contextualArabic.isNullOrBlank()) {
                         publishTranslatedCaption(request.text, contextualArabic, clearAfter = true)

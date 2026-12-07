@@ -3,6 +3,7 @@ package com.pslink.mobile
 
 import android.app.AlertDialog
 import android.content.Intent
+import android.net.Uri
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -16,6 +17,8 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.activity.result.contract.ActivityResultContracts
+import java.util.concurrent.atomic.AtomicBoolean
 
 class PlatformHubActivity : AppCompatActivity() {
 
@@ -43,6 +46,11 @@ class PlatformHubActivity : AppCompatActivity() {
     private var audioModelProgressPercent = 0
     private var audioModelProgressIndeterminate = true
     private var lastAudioModelStatus = "سيبدأ تجهيز محرك الترجمة الصوتية تلقائيًا عند فتح التطبيق."
+    private var dialogueCorpusStatusView: TextView? = null
+    private val dialogueCorpusImporting = AtomicBoolean(false)
+    private val openDialogueCorpus = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) importDialogueCorpus(uri)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -294,6 +302,58 @@ class PlatformHubActivity : AppCompatActivity() {
             setOnClickListener { startAudioModelPreparation() }
         }
         card.addView(audioModelRetryButton, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(10) })
+        text(card, "قاموس سياق الحوارات", 17f, white, true, 15)
+        text(
+            card,
+            "استورد ملف الحوارات مرة واحدة. سيُفهرس داخل مساحة التطبيق الخاصة، ولن يُرفق مع APK أو يُرسل إلى خوادم الترجمة.",
+            13f, muted, false, 5
+        )
+        dialogueCorpusStatusView = TextView(this).apply {
+            text = "لم يُستورد ملف سياق بعد."
+            textSize = 13f
+            setTextColor(muted)
+            textDirection = View.TEXT_DIRECTION_RTL
+            gravity = Gravity.START
+        }
+        card.addView(dialogueCorpusStatusView, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        button(card, "استيراد ملف الحوارات (.txt)", true) {
+            openDialogueCorpus.launch(arrayOf("text/plain", "text/*"))
+        }
+    }
+
+    private fun importDialogueCorpus(uri: Uri) {
+        if (!dialogueCorpusImporting.compareAndSet(false, true)) return
+        dialogueCorpusStatusView?.text = "جارٍ قراءة الملف وبناء الفهرس المحلي…"
+        Thread({
+            val store = LocalDialogueCorpusStore(applicationContext)
+            try {
+                val report = store.importFromUri(uri) { processed, total ->
+                    if (processed == total || processed % 50_000 == 0) {
+                        runOnUiThread {
+                            dialogueCorpusStatusView?.text = "جارٍ الفهرسة: $processed من $total سطرًا…"
+                        }
+                    }
+                }
+                runOnUiThread {
+                    dialogueCorpusStatusView?.text =
+                        "اكتملت الفهرسة: ${report.indexedUniquePhrases} عبارة فريدة، " +
+                        "${report.duplicateRows} تكرارًا، وعُزل ${report.quarantinedRows} سطرًا " +
+                        "من مقطع متأخر غير محسوم المصدر. القاعدة محلية على هذا الجهاز."
+                    Toast.makeText(this, "اكتمل استيراد قاموس السياق", Toast.LENGTH_LONG).show()
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    dialogueCorpusStatusView?.text =
+                        "تعذر استيراد الملف: ${error.localizedMessage ?: "خطأ غير معروف"}"
+                }
+            } finally {
+                store.close()
+                dialogueCorpusImporting.set(false)
+            }
+        }, "PSLink-Dialogue-Corpus-Import").apply {
+            isDaemon = true
+            start()
+        }
     }
 
     private fun startAudioModelPreparation() {

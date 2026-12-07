@@ -23,6 +23,22 @@ class GameDialogueLexiconTest {
         assertEquals("بارع إلى حد مخيف!", GameDialogueLexicon.contextualOverride("cold", listOf("That was a clean shot")))
     }
 
+    @Test fun ambiguousCommandsNeedAConfidentContext() {
+        assertNull(GameDialogueLexicon.contextualOverride("Get down", emptyList()))
+        val threatContext = DialogueContextSnapshot(
+            DialogueContextKind.THREAT_COMMAND, 0.9f, true, 2
+        )
+        assertEquals(
+            "انبطح على الأرض!",
+            GameDialogueLexicon.contextualOverride("Get down", emptyList(), threatContext)
+        )
+        assertEquals(
+            "ارمِ السلاح!",
+            GameDialogueLexicon.contextualOverride("Drop it", emptyList(), threatContext)
+        )
+        assertEquals("ارفع إيديك!", GameDialogueLexicon.contextualOverride("Hands up", emptyList()))
+    }
+
     @Test fun unknownPhrasesAreLeftToGoogleTranslation() {
         assertNull(GameDialogueLexicon.contextualOverride("I will see you tomorrow", emptyList()))
     }

@@ -50,6 +50,17 @@ class GoogleAudioDialogueContracts(unittest.TestCase):
         self.assertIn('"lay low"', lexicon)
         self.assertNotIn("recognitionBiasingStrings", lexicon)
 
+    def test_local_corpus_context_is_used_before_google_translation(self):
+        pipeline = self.read("mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt")
+        store = self.read("mobile/src/main/java/com/pslink/mobile/LocalDialogueCorpusStore.kt")
+        self.assertIn("dialogueCorpusStore.lookupContext", pipeline)
+        self.assertIn("SQLiteOpenHelper", store)
+        self.assertIn("CREATE VIRTUAL TABLE", store)
+        self.assertLess(
+            pipeline.index("dialogueCorpusStore.lookupContext"),
+            pipeline.index("translator.translate(request.text)")
+        )
+
     def test_unmatched_phrases_fall_through_to_google_translation(self):
         lexicon = self.read("mobile/src/main/java/com/pslink/mobile/GameDialogueLexicon.kt")
         self.assertIn("return null", lexicon)

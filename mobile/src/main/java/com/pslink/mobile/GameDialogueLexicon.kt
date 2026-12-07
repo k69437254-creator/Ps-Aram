@@ -161,9 +161,29 @@ internal object GameDialogueLexicon {
      * Returns an Arabic override only for an exact, reviewed phrase or a narrow
      * context-sensitive single-word case. Null means: keep Google's translation.
      */
-    fun contextualOverride(source: String, previousDialogue: List<String>): String? {
+    fun contextualOverride(
+        source: String,
+        previousDialogue: List<String>,
+        corpusContext: DialogueContextSnapshot? = null
+    ): String? {
         val normalized = normalize(source)
         normalizedPhraseTranslations[normalized]?.let { return it }
+
+        // Disambiguate short commands only when independent context is sufficiently strong.
+        if (normalized == "get down" || normalized == "just get down") {
+            if (corpusContext?.supports(
+                    DialogueContextKind.THREAT_COMMAND,
+                    DialogueContextKind.POLICE_RADIO
+                ) == true) return "انبطح على الأرض!"
+        }
+        if (normalized == "drop it" || normalized == "drop the gun" || normalized == "drop the weapon") {
+            if (corpusContext?.supports(DialogueContextKind.THREAT_COMMAND) == true) {
+                return "ارمِ السلاح!"
+            }
+        }
+        if (normalized == "hands up") return "ارفع إيديك!"
+        if (normalized == "stop resisting") return "بطل مقاومة!"
+        if (normalized == "stop your vehicle") return "وقف السيارة حالًا!"
 
         if (normalized == "sick") {
             val context = previousDialogue.takeLast(3).joinToString(" ") { normalize(it) }

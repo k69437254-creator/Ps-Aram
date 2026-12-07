@@ -14,6 +14,7 @@ python3 tests/test_android_launcher_smoke_contract.py
 python3 tests/test_pslink_audio_recording_bridge.py
 python3 tests/test_hls_audio_repair_contracts.py
 python3 tests/test_pslink_audio_dialogue_contract.py
+python3 tests/test_pslink_local_dialogue_context_contract.py
 python3 tests/test_pslink_live_audio_complete_repair.py
 python3 tests/test_pslink_audio_caption_repair.py
 python3 tests/test_pslink_cinematic_audio_captions.py
