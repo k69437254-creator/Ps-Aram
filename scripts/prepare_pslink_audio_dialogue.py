@@ -93,8 +93,11 @@ def install_hls_stream_wiring() -> None:
     source = read(STREAM)
     if HLS_CALL not in source:
         raise SystemExit("The Chiaki HLS PCM callback is still absent after reapplying the live-TV overlay")
-    if "decodedAudioSampleCallback" not in source or "psLinkAudioDialogueTranslator?.offerPcm" not in source:
-        raise SystemExit("The generated StreamActivity is missing the decoded PCM -> Google ML Kit callback")
+    # At this stage only the native Chiaki PCM callback should exist.
+    # patch_stream_activity() installs the Google offer below, so checking for
+    # AUDIO_OFFER here makes a fresh bootstrap fail before it can install it.
+    if "decodedAudioSampleCallback" not in source:
+        raise SystemExit("The generated StreamActivity is missing the native decoded PCM callback")
     if "private var psLinkRecordingActive" not in source:
         anchor = "\tprivate lateinit var binding: ActivityStreamBinding\n"
         source = replace_once(
