@@ -336,5 +336,58 @@ class StreamActivity {
         self.assertIn(overlay.HLS_CALL, cleaned)
 
 
+    def test_room_converters_are_visible_to_generated_dao_implementations(self) -> None:
+        bootstrap = self.read("scripts/prepare_upstream.py")
+        self.assertIn(
+            "from fix_chiaki_room_converters_visibility import patch_app_database_converters",
+            bootstrap,
+        )
+        self.assertIn(
+            "patch_app_database_converters(_pslink_room_database_source)", bootstrap
+        )
+
+        helper_path = ROOT / "scripts/fix_chiaki_room_converters_visibility.py"
+        spec = importlib.util.spec_from_file_location(
+            "pslink_room_converters_visibility_test", helper_path
+        )
+        self.assertIsNotNone(spec)
+        self.assertIsNotNone(spec.loader)
+        helper = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(helper)
+
+        fixture = """package com.metallic.chiaki.common
+
+@Database(entities = [], version = 1)
+@TypeConverters(Converters::class)
+abstract class AppDatabase : RoomDatabase()
+
+private class Converters {
+    @TypeConverter fun fromValue(value: Long) = MacAddress(value)
+}
+"""
+        patched = helper.transform_source(fixture)
+        self.assertIn("@TypeConverters(Converters::class)", patched)
+        self.assertIn("class Converters {", patched)
+        self.assertNotIn("private class Converters", patched)
+        self.assertEqual(helper.transform_source(patched), patched)
+
+        with tempfile.TemporaryDirectory(prefix="pslink-room-converters-") as tmp:
+            source_file = Path(tmp) / "AppDatabase.kt"
+            source_file.write_text(fixture, encoding="utf-8")
+            self.assertTrue(helper.patch_app_database_converters(source_file))
+            self.assertEqual(source_file.read_text(encoding="utf-8"), patched)
+            self.assertFalse(helper.patch_app_database_converters(source_file))
+
+        with self.assertRaises(RuntimeError):
+            helper.transform_source(fixture.replace("private class Converters", "private class OtherConverters"))
+
+    def test_google_asr_imports_the_timeout_function_it_calls(self) -> None:
+        engine = self.read(
+            "mobile/src/main/java/com/pslink/mobile/GoogleMlKitStreamingAsr.kt"
+        )
+        self.assertIn("import kotlinx.coroutines.withTimeoutOrNull", engine)
+        self.assertIn("withTimeoutOrNull(STOP_TIMEOUT_MS)", engine)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

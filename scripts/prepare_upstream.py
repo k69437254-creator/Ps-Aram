@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 import subprocess
 from fix_chiaki_room_dao_reserved_method import patch_serialized_settings
+from fix_chiaki_room_converters_visibility import patch_app_database_converters
 
 ROOT = Path(__file__).resolve().parents[1]
 UPSTREAM = ROOT / "third_party" / "chiaki-ng"
@@ -21,6 +22,16 @@ if patch_serialized_settings(_pslink_room_dao_source):
     print("SUCCESS: Room ImportDao uses open importSettings for JavaPoet/KSP.")
 else:
     print("SUCCESS: Room ImportDao importSettings method is already Java-safe and open.")
+
+# PSLINK_ROOM_CONVERTERS_VISIBILITY_FIX_V1
+# Room-generated DAO implementations live in separate Kotlin files and cannot
+# access a top-level file-private TypeConverter class. Keep the exact pinned
+# AppDatabase converter public so every generated DAO can reference it.
+_pslink_room_database_source = APP / "src/main/java/com/metallic/chiaki/common/AppDatabase.kt"
+if patch_app_database_converters(_pslink_room_database_source):
+    print("SUCCESS: Chiaki Room Converters are visible to generated DAO implementations.")
+else:
+    print("SUCCESS: Chiaki Room Converters visibility is already fixed.")
 
 # PSLINK_OPENSSL_MIRROR_FALLBACK_V1
 import os as _pslink_openssl_os
