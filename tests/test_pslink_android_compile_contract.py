@@ -120,10 +120,11 @@ class AndroidKotlinCompileContractTests(unittest.TestCase):
 
         self.assertIn("from fix_chiaki_room_dao_reserved_method import patch_serialized_settings", bootstrap)
         self.assertIn('patch_serialized_settings(_pslink_room_dao_source)', bootstrap)
+        self.assertIn("open importSettings", bootstrap)
         self.assertIn("fix_chiaki_room_dao_reserved_method.py", source_gate)
 
-        # This fixture mirrors the exact declaration and call site in the pinned
-        # Chiaki-NG SerializedSettings.kt source.
+        # The pinned upstream DAO method is concrete, @Transaction, and final by
+        # Kotlin default. Room must be able to override it in the generated DAO.
         fixture = """package com.metallic.chiaki.common
 
 fun importSettingsFromUri(activity: Activity) {
@@ -141,27 +142,43 @@ abstract class ImportDao {
 """
         patched = helper.transform_source(fixture)
         self.assertIn("getDatabase(activity).importDao().importSettings(settings)", patched)
-        self.assertIn("fun importSettings(settings: SerializedSettings)", patched)
+        self.assertIn("@Transaction\n    open fun importSettings(settings: SerializedSettings)", patched)
         self.assertNotIn("fun import(settings: SerializedSettings)", patched)
         self.assertEqual(helper.transform_source(patched), patched)
 
+        # Upgrade the exact V1.5 output as well: the old call/name are already
+        # fixed there, but the missing `open` modifier is the current CI failure.
+        v15_fixture = fixture.replace(
+            "getDatabase(activity).importDao().import(settings)",
+            "getDatabase(activity).importDao().importSettings(settings)",
+        ).replace(
+            "fun import(settings: SerializedSettings)",
+            "fun importSettings(settings: SerializedSettings)",
+        )
+        upgraded = helper.transform_source(v15_fixture)
+        self.assertIn("@Transaction\n    open fun importSettings(settings: SerializedSettings)", upgraded)
+        self.assertEqual(helper.transform_source(upgraded), upgraded)
+
         with tempfile.TemporaryDirectory(prefix="pslink-room-dao-patch-") as tmp:
             source_file = Path(tmp) / "SerializedSettings.kt"
-            source_file.write_text(fixture, encoding="utf-8")
+            source_file.write_text(v15_fixture, encoding="utf-8")
             self.assertTrue(helper.patch_serialized_settings(source_file))
-            self.assertEqual(source_file.read_text(encoding="utf-8"), patched)
+            self.assertEqual(source_file.read_text(encoding="utf-8"), upgraded)
             self.assertFalse(helper.patch_serialized_settings(source_file))
 
         with self.assertRaises(RuntimeError):
-            helper.transform_source(fixture.replace("getDatabase(activity).importDao().import(settings)", "getDatabase(activity).importDao().importSettings(settings)"))
+            helper.transform_source(fixture.replace(
+                "getDatabase(activity).importDao().import(settings)",
+                "getDatabase(activity).importDao().importSettings(settings)",
+            ))
 
-        # When the pinned upstream checkout exists locally, validate the exact
-        # upstream file as well as the compact regression fixture above.
+        # When the pinned upstream checkout exists locally, validate that the
+        # exact bootstrap transform leaves the @Transaction method overridable.
         upstream_source = ROOT / "third_party/chiaki-ng/android/app/src/main/java/com/metallic/chiaki/common/SerializedSettings.kt"
         if upstream_source.is_file():
             real_source = upstream_source.read_text(encoding="utf-8")
             real_patched = helper.transform_source(real_source)
-            self.assertIn("fun importSettings(settings: SerializedSettings)", real_patched)
+            self.assertIn("open fun importSettings(settings: SerializedSettings)", real_patched)
             self.assertIn("importDao().importSettings(settings)", real_patched)
 
     def test_source_gate_compiles_and_runs_this_contract(self) -> None:

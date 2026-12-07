@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Normalize a Kotlin Room DAO method whose name is a Java reserved keyword."""
+"""Make the pinned Chiaki Room @Transaction DAO method Java-safe and overridable."""
 from __future__ import annotations
 
 import os
@@ -10,41 +10,85 @@ import tempfile
 OLD_CALL = "getDatabase(activity).importDao().import(settings)"
 NEW_CALL = "getDatabase(activity).importDao().importSettings(settings)"
 OLD_METHOD = re.compile(r"(?m)^([ \t]*)fun[ \t]+import\(settings: SerializedSettings\)[ \t]*$")
-NEW_METHOD = re.compile(r"(?m)^([ \t]*)fun[ \t]+importSettings\(settings: SerializedSettings\)[ \t]*$")
+RENAMED_FINAL_METHOD = re.compile(
+    r"(?m)^([ \t]*)fun[ \t]+importSettings\(settings: SerializedSettings\)[ \t]*$"
+)
+RENAMED_OPEN_METHOD = re.compile(
+    r"(?m)^([ \t]*)open[ \t]+fun[ \t]+importSettings\(settings: SerializedSettings\)[ \t]*$"
+)
 
 
 def transform_source(source: str) -> str:
-    """Rename exactly the upstream DAO declaration and its sole call site.
+    """Rename the Java-keyword method and make the concrete transaction method open.
 
-    Kotlin permits a backticked function named `import`, but the Room KSP
-    processor emits JavaPoet MethodSpecs for @Transaction DAO functions.
-    JavaPoet rejects `import` because it is a Java language keyword. A safe
-    Kotlin/JVM name avoids changing Room, KSP, schema, or database behavior.
+    Room generates a DAO implementation subclass and overrides concrete @Transaction
+    methods to wrap their bodies in a database transaction. Kotlin methods are final
+    by default, so the method must be explicitly open. The transform accepts exactly
+    the pinned upstream state, the V1.5 renamed-but-final state, or the final open state.
     """
     old_methods = list(OLD_METHOD.finditer(source))
-    new_methods = list(NEW_METHOD.finditer(source))
+    final_methods = list(RENAMED_FINAL_METHOD.finditer(source))
+    open_methods = list(RENAMED_OPEN_METHOD.finditer(source))
     old_calls = source.count(OLD_CALL)
     new_calls = source.count(NEW_CALL)
 
-    if len(old_methods) == 0 and len(new_methods) == 1 and old_calls == 0 and new_calls == 1:
+    # Already fully fixed: strict no-op, ensuring bootstrap idempotence.
+    if (
+        len(old_methods) == 0
+        and len(final_methods) == 0
+        and len(open_methods) == 1
+        and old_calls == 0
+        and new_calls == 1
+    ):
         return source
 
-    if len(old_methods) != 1 or len(new_methods) != 0 or old_calls != 1 or new_calls != 0:
+    # Original pinned upstream source: rename the Java keyword and add `open`.
+    if (
+        len(old_methods) == 1
+        and len(final_methods) == 0
+        and len(open_methods) == 0
+        and old_calls == 1
+        and new_calls == 0
+    ):
+        match = old_methods[0]
+        source = (
+            source[:match.start()]
+            + match.group(1)
+            + "open fun importSettings(settings: SerializedSettings)"
+            + source[match.end():]
+        )
+        source = source.replace(OLD_CALL, NEW_CALL, 1)
+    # V1.5 already renamed the method/call, but Room rejected Kotlin's default `final`.
+    elif (
+        len(old_methods) == 0
+        and len(final_methods) == 1
+        and len(open_methods) == 0
+        and old_calls == 0
+        and new_calls == 1
+    ):
+        match = final_methods[0]
+        source = (
+            source[:match.start()]
+            + match.group(1)
+            + "open fun importSettings(settings: SerializedSettings)"
+            + source[match.end():]
+        )
+    else:
         raise RuntimeError(
-            "Pinned Chiaki SerializedSettings.kt does not match the expected Room DAO state: "
-            f"old_method={len(old_methods)}, new_method={len(new_methods)}, "
-            f"old_call={old_calls}, new_call={new_calls}. Refusing a fuzzy edit."
+            "Pinned Chiaki SerializedSettings.kt has an unexpected Room DAO state; "
+            "refusing a fuzzy edit: "
+            f"old_method={len(old_methods)}, final_method={len(final_methods)}, "
+            f"open_method={len(open_methods)}, old_call={old_calls}, new_call={new_calls}."
         )
 
-    method_match = old_methods[0]
-    source = source[:method_match.start()] + method_match.group(1) + \
-        "fun importSettings(settings: SerializedSettings)" + source[method_match.end():]
-    source = source.replace(OLD_CALL, NEW_CALL, 1)
-
-    if len(list(OLD_METHOD.finditer(source))) != 0 or len(list(NEW_METHOD.finditer(source))) != 1:
-        raise RuntimeError("Room DAO method rename verification failed")
-    if source.count(OLD_CALL) != 0 or source.count(NEW_CALL) != 1:
-        raise RuntimeError("Room DAO call-site rename verification failed")
+    if (
+        len(list(OLD_METHOD.finditer(source))) != 0
+        or len(list(RENAMED_FINAL_METHOD.finditer(source))) != 0
+        or len(list(RENAMED_OPEN_METHOD.finditer(source))) != 1
+        or source.count(OLD_CALL) != 0
+        or source.count(NEW_CALL) != 1
+    ):
+        raise RuntimeError("Room DAO open-method/call-site verification failed")
     return source
 
 
