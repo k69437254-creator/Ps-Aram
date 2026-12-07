@@ -108,6 +108,62 @@ class AndroidKotlinCompileContractTests(unittest.TestCase):
                 )
         self.assertEqual(len(re.findall(r"(?m)^room = ", versions)), 1)
 
+    def test_bootstrap_renames_room_dao_java_keyword_before_ksp(self) -> None:
+        bootstrap = self.read("scripts/prepare_upstream.py")
+        source_gate = self.read("scripts/check-source.sh")
+        helper_path = ROOT / "scripts/fix_chiaki_room_dao_reserved_method.py"
+        spec = importlib.util.spec_from_file_location("pslink_room_dao_keyword_fix_test", helper_path)
+        self.assertIsNotNone(spec)
+        self.assertIsNotNone(spec.loader)
+        helper = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(helper)
+
+        self.assertIn("from fix_chiaki_room_dao_reserved_method import patch_serialized_settings", bootstrap)
+        self.assertIn('patch_serialized_settings(_pslink_room_dao_source)', bootstrap)
+        self.assertIn("fix_chiaki_room_dao_reserved_method.py", source_gate)
+
+        # This fixture mirrors the exact declaration and call site in the pinned
+        # Chiaki-NG SerializedSettings.kt source.
+        fixture = """package com.metallic.chiaki.common
+
+fun importSettingsFromUri(activity: Activity) {
+    getDatabase(activity).importDao().import(settings)
+}
+
+@Dao
+abstract class ImportDao {
+    @Transaction
+    fun import(settings: SerializedSettings)
+    {
+        insertRegisteredHosts(settings.registeredHosts)
+    }
+}
+"""
+        patched = helper.transform_source(fixture)
+        self.assertIn("getDatabase(activity).importDao().importSettings(settings)", patched)
+        self.assertIn("fun importSettings(settings: SerializedSettings)", patched)
+        self.assertNotIn("fun import(settings: SerializedSettings)", patched)
+        self.assertEqual(helper.transform_source(patched), patched)
+
+        with tempfile.TemporaryDirectory(prefix="pslink-room-dao-patch-") as tmp:
+            source_file = Path(tmp) / "SerializedSettings.kt"
+            source_file.write_text(fixture, encoding="utf-8")
+            self.assertTrue(helper.patch_serialized_settings(source_file))
+            self.assertEqual(source_file.read_text(encoding="utf-8"), patched)
+            self.assertFalse(helper.patch_serialized_settings(source_file))
+
+        with self.assertRaises(RuntimeError):
+            helper.transform_source(fixture.replace("getDatabase(activity).importDao().import(settings)", "getDatabase(activity).importDao().importSettings(settings)"))
+
+        # When the pinned upstream checkout exists locally, validate the exact
+        # upstream file as well as the compact regression fixture above.
+        upstream_source = ROOT / "third_party/chiaki-ng/android/app/src/main/java/com/metallic/chiaki/common/SerializedSettings.kt"
+        if upstream_source.is_file():
+            real_source = upstream_source.read_text(encoding="utf-8")
+            real_patched = helper.transform_source(real_source)
+            self.assertIn("fun importSettings(settings: SerializedSettings)", real_patched)
+            self.assertIn("importDao().importSettings(settings)", real_patched)
+
     def test_source_gate_compiles_and_runs_this_contract(self) -> None:
         gate = self.read("scripts/check-source.sh")
         self.assertIn(

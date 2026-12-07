@@ -4,7 +4,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 python3 scripts/validate_package.py
 bash -n scripts/bootstrap.sh scripts/build.sh scripts/push-github.sh scripts/check-ps5-wiring.sh
-python3 -m py_compile scripts/prepare_upstream.py scripts/validate_package.py scripts/prepare_pslink_upstream.py scripts/prepare_pslink_stream_recording.py scripts/prepare_pslink_audio_recording.py scripts/prepare_pslink_complete_fix.py scripts/prepare_pslink_live_tv_streaming.py scripts/prepare_pslink_live_captions.py scripts/prepare_pslink_gameplay_experience.py scripts/prepare_pslink_audio_dialogue.py scripts/prepare_pslink_translation_mode_session.py tests/test_pslink_live_audio_complete_repair.py
+python3 -m py_compile scripts/prepare_upstream.py scripts/fix_chiaki_room_dao_reserved_method.py scripts/validate_package.py scripts/prepare_pslink_upstream.py scripts/prepare_pslink_stream_recording.py scripts/prepare_pslink_audio_recording.py scripts/prepare_pslink_complete_fix.py scripts/prepare_pslink_live_tv_streaming.py scripts/prepare_pslink_live_captions.py scripts/prepare_pslink_gameplay_experience.py scripts/prepare_pslink_audio_dialogue.py scripts/prepare_pslink_translation_mode_session.py tests/test_pslink_live_audio_complete_repair.py
 python3 -m py_compile tests/test_pslink_android_compile_contract.py
 # PSLINK_REMAINING_REPAIRS_V3: tests for Chiaki PCM -> AAC -> HLS routing and PTS ordering
 python3 tests/test_pslink_live_caption_bootstrap.py

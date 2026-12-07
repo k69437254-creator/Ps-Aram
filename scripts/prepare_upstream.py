@@ -3,6 +3,7 @@
 from pathlib import Path
 import sys
 import subprocess
+from fix_chiaki_room_dao_reserved_method import patch_serialized_settings
 
 ROOT = Path(__file__).resolve().parents[1]
 UPSTREAM = ROOT / "third_party" / "chiaki-ng"
@@ -10,6 +11,17 @@ APP = UPSTREAM / "android" / "app"
 
 if not (UPSTREAM / "CMakeLists.txt").is_file():
     raise SystemExit("Chiaki-NG source is missing. Run scripts/bootstrap.sh first.")
+
+# PSLINK_ROOM_DAO_JAVA_KEYWORD_FIX_V1
+# Room/KSP generates a Java implementation for @Transaction DAO methods.
+# The pinned upstream method name `import` is a Java keyword and JavaPoet
+# rejects it with "not a valid name: import". Normalize only this exact
+# declaration and call site before Gradle runs KSP.
+_pslink_room_dao_source = APP / "src/main/java/com/metallic/chiaki/common/SerializedSettings.kt"
+if patch_serialized_settings(_pslink_room_dao_source):
+    print("SUCCESS: renamed Room ImportDao.import to importSettings for JavaPoet/KSP.")
+else:
+    print("SUCCESS: Room ImportDao method already uses the Java-safe importSettings name.")
 
 # PSLINK_OPENSSL_MIRROR_FALLBACK_V1
 import os as _pslink_openssl_os
