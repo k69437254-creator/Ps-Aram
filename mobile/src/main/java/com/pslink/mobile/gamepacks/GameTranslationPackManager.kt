@@ -49,6 +49,7 @@ class GameTranslationPackManager private constructor(context: Context) {
         refreshAsync(force = false)
     }
 
+    @Synchronized
     fun setConsoleTarget(host: String?, isPs5: Boolean) {
         val cleanHost = host?.trim()?.takeIf { it.isNotEmpty() }
         if (consoleHost != cleanHost || ps5Target != isPs5) {
@@ -71,9 +72,14 @@ class GameTranslationPackManager private constructor(context: Context) {
             try {
                 val result = runCatching { store.refresh(force = force) }
                 // A network failure must not discard valid packs already stored locally.
-                library.reload()
-                library.warmUp()
-                loaded = true
+                synchronized(this@GameTranslationPackManager) {
+                    library.reload()
+                    library.warmUp()
+                    loaded = true
+                    activeGameName?.let { name ->
+                        library.detected = library.findByGameName(name)
+                    }
+                }
                 val infos = runCatching { library.infos }.getOrDefault(emptyList())
                 val installed = runCatching { store.installed().size }.getOrDefault(0)
                 val status = if (result.isSuccess) {
@@ -121,6 +127,7 @@ class GameTranslationPackManager private constructor(context: Context) {
      * Poll the PS5's own discovery endpoint, which exposes running-app-titleid/name.
      * If native metadata is unavailable, GameTranslator's conservative 3-long-lines PackGate is used.
      */
+    @Synchronized
     fun updateActiveGame() {
         if (!ps5Target) return
         val host = consoleHost ?: return
@@ -147,6 +154,7 @@ class GameTranslationPackManager private constructor(context: Context) {
     }
 
     /** Exact, segment, sentence and fuzzy lookup from the original engine. English OCR only. */
+    @Synchronized
     fun lookupArabic(source: String): String? {
         if (PackTranslation.packLanguage("en", "ar") != "ar") return null
         if (!loaded) {

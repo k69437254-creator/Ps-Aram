@@ -15,6 +15,7 @@ import com.google.mlkit.nl.translate.TranslateRemoteModel
 import com.google.mlkit.nl.translate.Translator
 import com.google.mlkit.nl.translate.TranslatorOptions
 import com.pslink.mobile.capture.PhoneReceiverServer
+import com.pslink.mobile.gamepacks.GameTranslationPackManager
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.LinkedBlockingDeque
@@ -40,9 +41,18 @@ class LiveAudioDialogueTranslator(
     context: Context,
     private val tvClient: TvSubtitleClient?,
     private val onCaption: (List<LiveGameTranslator.CaptionLine>) -> Unit,
-    private val onStatus: (String) -> Unit
+    private val onStatus: (String) -> Unit,
+    private val consoleHost: String? = null,
+    private val isPs5: Boolean = false
 ) : AutoCloseable {
     private val appContext = context.applicationContext
+    private val gameTranslationPackManager by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        GameTranslationPackManager.get(appContext)
+    }
+    private val gamePackRefreshExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "PSLink-Game-Pack-Status").apply { isDaemon = true }
+    }
+    private val lastGamePackRefreshElapsedMs = AtomicLong(0L)
     private val dialogueCorpusStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         LocalDialogueCorpusStore(appContext)
     }
@@ -151,6 +161,12 @@ class LiveAudioDialogueTranslator(
 
     fun start() {
         if (closed.get() || !running.compareAndSet(false, true)) return
+
+        // Share the active console/game target with the OCR translation path.
+        gameTranslationPackManager.setConsoleTarget(consoleHost, isPs5)
+        gameTranslationPackManager.refreshAsync(force = false) {
+            refreshActiveGameIfDue(force = true)
+        }
         queue.clear()
         audioDiscontinuity.set(false)
         firstPcmReported.set(false)
@@ -223,6 +239,7 @@ class LiveAudioDialogueTranslator(
 
     fun resume() {
         if (running.get() && !closed.get()) {
+            refreshActiveGameIfDue()
             firstPcmReported.set(false)
             firstPcmAtElapsedMs.set(0L)
             audioGenerationStartedAtMs.set(SystemClock.elapsedRealtime())
@@ -250,6 +267,30 @@ class LiveAudioDialogueTranslator(
         if (!closed.compareAndSet(false, true)) return
         stop()
         executor.shutdownNow()
+        gamePackRefreshExecutor.shutdownNow()
+    }
+
+    // Poll PS5 game identity off the ASR and translation workers.
+    // The manager is shared with OCR; polling is throttled to one check per 45 seconds.
+    private fun refreshActiveGameIfDue(force: Boolean = false) {
+        if (!isPs5 || closed.get()) return
+
+        val now = SystemClock.elapsedRealtime()
+        while (true) {
+            val previous = lastGamePackRefreshElapsedMs.get()
+            if (!force && now - previous < 45_000L) return
+            if (lastGamePackRefreshElapsedMs.compareAndSet(previous, now)) break
+        }
+
+        try {
+            gamePackRefreshExecutor.execute {
+                if (!closed.get()) {
+                    runCatching { gameTranslationPackManager.updateActiveGame() }
+                }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            // The stream is closing; do not affect ASR or translation.
+        }
     }
 
     private data class RecognizedSegment(
@@ -353,6 +394,25 @@ class LiveAudioDialogueTranslator(
                     if (!contextualArabic.isNullOrBlank()) {
                         publishTranslatedCaption(request.text, contextualArabic, clearAfter = true)
                         emitStatus("فسّر قاموس PS-Link تعبيرًا أمريكيًا معروفًا.")
+                        pumping.set(false)
+                        pump()
+                        return@execute
+                    }
+
+                    // Match recognized dialogue against the same game pack used by OCR.
+                    // Existing reviewed dialogue-context rules remain higher priority.
+                    refreshActiveGameIfDue()
+                    val gamePackArabic = runCatching {
+                        gameTranslationPackManager.lookupArabic(request.text)
+                    }.getOrNull()
+
+                    if (!gamePackArabic.isNullOrBlank()) {
+                        publishTranslatedCaption(
+                            request.text,
+                            gamePackArabic,
+                            clearAfter = true
+                        )
+                        emitStatus("استُخدمت ترجمة حزمة اللعبة للنص المتعرّف عليه.")
                         pumping.set(false)
                         pump()
                         return@execute

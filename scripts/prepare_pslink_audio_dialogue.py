@@ -267,6 +267,56 @@ def patch_stream_activity() -> None:
             "initialize the audio translator and its stream control",
         )
 
+    # Both translators must receive the same real Chiaki console identity.
+    console_host_arg = "consoleHost = viewModel.session.connectInfo.host"
+    ps5_arg = "isPs5 = viewModel.session.connectInfo.ps5"
+
+    # OCR constructor.
+    ocr_start = source.find("psLinkTranslator = LiveGameTranslator(")
+    ocr_end = source.find("binding.psLinkLiveOcrButton.setOnClickListener", ocr_start)
+    if ocr_start < 0 or ocr_end < 0:
+        raise SystemExit("Cannot locate the active OCR translator constructor.")
+    ocr_segment = source[ocr_start:ocr_end]
+
+    if console_host_arg not in ocr_segment or ps5_arg not in ocr_segment:
+        if "consoleHost =" in ocr_segment or "isPs5 =" in ocr_segment:
+            raise SystemExit("OCR constructor contains incomplete game target arguments.")
+        ocr_anchor = "sessionId = java.util.UUID.randomUUID().toString())"
+        if ocr_segment.count(ocr_anchor) != 1:
+            raise SystemExit("Cannot safely identify the OCR constructor closing arguments.")
+        ocr_segment = ocr_segment.replace(
+            ocr_anchor,
+            "sessionId = java.util.UUID.randomUUID().toString(), "
+            + console_host_arg + ", " + ps5_arg + ")",
+            1,
+        )
+        source = source[:ocr_start] + ocr_segment + source[ocr_end:]
+
+    # Audio constructor. Add named parameters after the status callback.
+    audio_start = source.find(
+        "psLinkAudioDialogueTranslator = LiveAudioDialogueTranslator("
+    )
+    audio_end = source.find(
+        "binding.psLinkAudioTranslateButton.setOnClickListener",
+        audio_start,
+    )
+    if audio_start < 0 or audio_end < 0:
+        raise SystemExit("Cannot locate the active audio translator constructor.")
+
+    audio_segment = source[audio_start:audio_end]
+    if console_host_arg not in audio_segment or ps5_arg not in audio_segment:
+        if "consoleHost =" in audio_segment or "isPs5 =" in audio_segment:
+            raise SystemExit("Audio constructor contains incomplete game target arguments.")
+        closing = "} })"
+        if audio_segment.count(closing) != 1:
+            raise SystemExit("Cannot safely identify the audio constructor closing callback.")
+        audio_segment = audio_segment.replace(
+            closing,
+            "} }, " + console_host_arg + ", " + ps5_arg + ")",
+            1,
+        )
+        source = source[:audio_start] + audio_segment + source[audio_end:]
+
     # Stop audio ASR before OCR begins so only one engine owns the caption overlay.
     ocr_anchor = "\t\tbinding.psLinkLiveOcrButton.setOnClickListener {\n"
     ocr_guard = '''\t\tbinding.psLinkLiveOcrButton.setOnClickListener {
@@ -277,8 +327,13 @@ def patch_stream_activity() -> None:
 '''
     source = replace_once(source, ocr_anchor, ocr_guard, "keep OCR and audio ASR mutually exclusive")
 
-    toggle_method = '''\tprivate fun togglePsLinkAudioDialogueTranslation()
+    method_signature = "\tprivate fun togglePsLinkAudioDialogueTranslation()"
+
+    toggle_method = """\tprivate fun togglePsLinkAudioDialogueTranslation()
 \t{
+\t\tval livePrefs = getSharedPreferences("pslink_live", MODE_PRIVATE)
+\t\tlivePrefs.edit().putString("translation_mode", "audio").putBoolean("enabled", false).apply()
+\t\tbinding.psLinkTranslationModeButton.text = "الوضع: صوت"
 \t\tval engine = psLinkAudioDialogueTranslator ?: return
 \t\tif(engine.isRunning) {
 \t\t\tengine.stop()
@@ -296,14 +351,35 @@ def patch_stream_activity() -> None:
 \t\t\tbinding.psLinkCaptionText.isGone = false
 \t\t}
 \t}
+"""
 
-'''
-    source = replace_once(
-        source,
-        "\tprivate fun startPsLinkLiveTranslation(language: String)\n",
-        toggle_method + "\tprivate fun startPsLinkLiveTranslation(language: String)\n",
-        "add the audio translation toggle handler",
-    )
+    method_count = source.count(method_signature)
+
+    # Remove only byte-for-byte identical generated duplicates.
+    if method_count > 1:
+        exact_method_count = source.count(toggle_method)
+        if exact_method_count != method_count:
+            raise SystemExit(
+                "STOP: duplicate audio toggle methods are not identical; "
+                "refusing to remove unknown code."
+            )
+        source = source.replace(toggle_method, "", method_count - 1)
+        method_count = source.count(method_signature)
+
+    if method_count == 0:
+        source = replace_once(
+            source,
+            "\tprivate fun startPsLinkLiveTranslation(language: str)\n",
+            toggle_method + "\tprivate fun startPsLinkLiveTranslation(language: str)\n",
+            "add the audio translation toggle handler",
+        )
+        method_count = source.count(method_signature)
+
+    if method_count != 1:
+        raise SystemExit(
+            f"STOP: expected exactly one audio toggle method, found {method_count}"
+        )
+
     source = replace_once(
         source,
         "\tprivate fun startPsLinkLiveTranslation(language: String)\n\t{\n",
@@ -482,7 +558,9 @@ def check() -> None:
         ROOT / "mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt": (
             "fun offerPcm", "GoogleMlKitStreamingAsr",
             "asr.addPcm16Le(mono16kPcm, TARGET_SAMPLE_RATE)",
-            "GameDialogueLexicon.contextualOverride", "publishCaptionsToReceivers"
+            "GameDialogueLexicon.contextualOverride", "publishCaptionsToReceivers",
+            "GameTranslationPackManager.get(appContext)",
+            "lookupArabic(request.text)", "refreshActiveGameIfDue"
         ),
         ROOT / "mobile/src/main/java/com/pslink/mobile/GoogleMlKitStreamingAsr.kt": (
             "SpeechRecognition.getClient(", "AudioSource.fromPfd",
@@ -528,7 +606,7 @@ def check() -> None:
 
     if CHI.is_dir():
         for path, tokens in (
-            (STREAM, (HLS_CALL, AUDIO_OFFER, "psLinkAudioTranslateButton", "psLinkAudioDialogueTranslator")),
+            (STREAM, (HLS_CALL, AUDIO_OFFER, "psLinkAudioTranslateButton", "psLinkAudioDialogueTranslator", "consoleHost = viewModel.session.connectInfo.host", "isPs5 = viewModel.session.connectInfo.ps5")),
             (LAYOUT, ('android:id="@+id/psLinkAudioTranslateButton"',)),
         ):
             if not path.is_file():
@@ -538,6 +616,14 @@ def check() -> None:
             for token in tokens:
                 if token not in content:
                     missing.append(f"missing {token!r} in {path.relative_to(ROOT)}")
+            if path == STREAM:
+                method_signature = "private fun togglePsLinkAudioDialogueTranslation()"
+                method_count = content.count(method_signature)
+                if method_count != 1:
+                    missing.append(
+                        f"expected exactly one audio toggle method in {path.relative_to(ROOT)}, "
+                        f"found {method_count}"
+                    )
     if missing:
         raise SystemExit("Google audio dialogue verification failed:\n- " + "\n- ".join(missing))
     print("Google ML Kit Speech Recognition + ML Kit Translation source checks passed.")

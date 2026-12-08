@@ -160,5 +160,59 @@ class GoogleAudioDialogueContracts(unittest.TestCase):
         self.assertIn("Returns false when a queue gap occurred", engine)
 
 
+    def test_shared_game_pack_is_used_by_audio_after_dialogue_context(self):
+        pipeline = self.read(
+            "mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt"
+        )
+        manager = self.read(
+            "mobile/src/main/java/com/pslink/mobile/gamepacks/GameTranslationPackManager.kt"
+        )
+        installer = self.read("scripts/prepare_pslink_audio_dialogue.py")
+
+        self.assertIn("GameTranslationPackManager.get(appContext)", pipeline)
+        self.assertIn("lookupArabic(request.text)", pipeline)
+        self.assertIn("refreshActiveGameIfDue", pipeline)
+        self.assertIn("setConsoleTarget(consoleHost, isPs5)", pipeline)
+
+        self.assertLess(
+            pipeline.index("GameDialogueLexicon.contextualOverride"),
+            pipeline.index("lookupArabic(request.text)")
+        )
+        self.assertLess(
+            pipeline.index("lookupArabic(request.text)"),
+            pipeline.index("translator.translate(request.text)")
+        )
+
+        self.assertIn("@Synchronized", manager)
+        self.assertIn("consoleHost = viewModel.session.connectInfo.host", installer)
+        self.assertIn("isPs5 = viewModel.session.connectInfo.ps5", installer)
+
+        # This is post-ASR matching, not custom Google speech-recognition biasing.
+        self.assertNotIn("recognitionBiasingStrings", pipeline)
+
+
+
+
+    def test_audio_toggle_handler_is_unique_and_generator_is_idempotent(self):
+        stream = self.read(
+            "third_party/chiaki-ng/android/app/src/main/java/com/metallic/chiaki/stream/StreamActivity.kt"
+        )
+        installer = self.read("scripts/prepare_pslink_audio_dialogue.py")
+
+        signature = "private fun togglePsLinkAudioDialogueTranslation()"
+        self.assertEqual(stream.count(signature), 1)
+
+        patch_start = installer.index("def patch_stream_activity() -> None:")
+        patch_end = installer.index("def patch_layout()", patch_start)
+        stream_patch = installer[patch_start:patch_end]
+
+        self.assertIn("method_count = source.count(method_signature)", stream_patch)
+        self.assertIn("source.count(toggle_method)", stream_patch)
+        self.assertIn('source.replace(toggle_method, "", method_count - 1)', stream_patch)
+        self.assertIn("if method_count == 0:", stream_patch)
+        self.assertIn("if method_count != 1:", stream_patch)
+        self.assertNotIn("legacy_toggle_method", stream_patch)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
