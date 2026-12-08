@@ -98,7 +98,8 @@ class Contracts(unittest.TestCase):
         for rel in [
           "mobile/src/main/java/com/pslink/mobile/capture/TvScreenStreamService.kt",
           "tv/app/src/main/java/com/pslink/tv/TvMediaPlayer.kt",
-          "receivers/tizen/media-player.js","receivers/webos/media-player.js",
+          "receivers/tizen/app.js","receivers/tizen/config.js","receivers/tizen/platform.js",
+          "receivers/webos/app.js","receivers/webos/config.js","receivers/webos/platform.js",
           "receivers/roku/source/MainScene.brs","receivers/xbox-edge/app.js"]:
             with self.subTest(path=rel): self.assertTrue((ROOT/rel).is_file())
 
@@ -188,8 +189,6 @@ class Contracts(unittest.TestCase):
     def test_web_js_files_have_heartbeat(self):
         for rel in [
             "receivers/web/pslink-client.js",
-            "receivers/tizen/pslink-client.js",
-            "receivers/webos/pslink-client.js",
             "receivers/xbox-edge/pslink-client.js",
         ]:
             s = (ROOT / rel).read_text(encoding="utf-8")

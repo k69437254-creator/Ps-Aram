@@ -10,6 +10,7 @@ import android.view.SurfaceView
 import android.view.PixelCopy
 import com.pslink.core.StableTextGate
 import com.pslink.mobile.capture.PhoneReceiverServer
+import com.pslink.mobile.gamepacks.GameTranslationPackManager
 import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
@@ -61,7 +62,9 @@ class LiveGameTranslator(
     private val tvClient: TvSubtitleClient?,
     private val onCaption: (List<CaptionLine>) -> Unit,
     private val onStatus: (String) -> Unit,
-    val sessionId: String = ""
+    val sessionId: String = "",
+    private val consoleHost: String? = null,
+    private val isPs5: Boolean = false
 ) {
     data class Language(val label: String, val code: String, val script: Script)
     enum class Script { LATIN, JAPANESE, CHINESE, KOREAN, ARABIC }
@@ -112,7 +115,12 @@ class LiveGameTranslator(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val gameTranslationPackStore = GameTranslationPackStore(activity.applicationContext)
+    private val gameTranslationPackManager = GameTranslationPackManager.get(activity.applicationContext)
+    private val gameTranslatorReceiverOwner = "ocr:${sessionId.ifBlank { java.util.UUID.randomUUID().toString() }}"
+    private var gameTranslatorReceiverOwnerHeld = false
+    private var gameTranslatorPairingCode: String? = null
+    private var gameTranslatorReceiverError: String? = null
+    private var lastGameStatusCheckElapsedMs = 0L
     private var enabled = false
     private var language = languages.first()
     private var loop: Job? = null
@@ -148,6 +156,7 @@ class LiveGameTranslator(
         onCaption(emptyList())
         tvClient?.sendCaptions(emptyList(), clearPtsNs, sessionId)
         PhoneReceiverServer.publishCaptionsToReceivers(emptyList(), clearPtsNs)
+        PhoneReceiverServer.publishGameTranslatorOcrCaptions(emptyList(), clearPtsNs)
         onStatus(if (next == CaptionScope.ALL_ON_SCREEN) {
             "نطاق الترجمة: كل النصوص الظاهرة على الشاشة"
         } else {
@@ -167,6 +176,7 @@ class LiveGameTranslator(
         onCaption(emptyList())
         tvClient?.sendCaptions(emptyList(), timestampNs, sessionId)
         PhoneReceiverServer.publishCaptionsToReceivers(emptyList(), timestampNs)
+        PhoneReceiverServer.publishGameTranslatorOcrCaptions(emptyList(), timestampNs)
         resetCaptionCache()
     }
 
@@ -210,6 +220,7 @@ class LiveGameTranslator(
             "${line.translated.take(1000)}@${(line.left * 200f).toInt()},${(line.top * 200f).toInt()}," +
                 "${(line.right * 200f).toInt()},${(line.bottom * 200f).toInt()}"
         }
+        PhoneReceiverServer.publishGameTranslatorOcrCaptions(lines, timestampNs)
         if (geometry == lastGeometrySignature) return
         lastGeometrySignature = geometry
         lastSource = lines.joinToString("|") { it.source }
@@ -217,6 +228,44 @@ class LiveGameTranslator(
         onCaption(lines)
         tvClient?.sendCaptions(lines, timestampNs, sessionId)
         PhoneReceiverServer.publishCaptionsToReceivers(lines, timestampNs)
+    }
+
+    // PSLINK_GAME_TRANSLATOR_OCR_RECEIVER_LEASE_V1
+    private fun acquireGameTranslatorReceiver(): Boolean {
+        if (gameTranslatorReceiverOwnerHeld) return true
+        val context = activity.applicationContext
+        val code = PhoneReceiverServer.getOrCreatePairingCode(context)
+        return try {
+            PhoneReceiverServer.acquireOcr(context, gameTranslatorReceiverOwner, code)
+            gameTranslatorReceiverOwnerHeld = true
+            gameTranslatorPairingCode = code
+            gameTranslatorReceiverError = null
+            true
+        } catch (error: Exception) {
+            gameTranslatorReceiverError = error.localizedMessage ?: "خطأ في خادم الهاتف"
+            onStatus("تعذر تشغيل مستقبل Samsung/LG: $gameTranslatorReceiverError")
+            false
+        }
+    }
+
+    private fun releaseGameTranslatorReceiver() {
+        if (!gameTranslatorReceiverOwnerHeld) return
+        PhoneReceiverServer.setGameTranslatorOcrActive(false)
+        PhoneReceiverServer.release(gameTranslatorReceiverOwner)
+        gameTranslatorReceiverOwnerHeld = false
+    }
+
+    private fun gameTranslatorPairingHint(): String {
+        if (!gameTranslatorReceiverOwnerHeld) {
+            return "مستقبل Samsung/LG غير متاح: ${gameTranslatorReceiverError ?: "لم يبدأ خادم الهاتف"}"
+        }
+        val code = gameTranslatorPairingCode ?: return ""
+        val host = PhoneReceiverServer.localIpv4Address()
+        return if (host == null) {
+            "رمز اقتران Samsung/LG: $code (اتصل بشبكة Wi-Fi لعرض عنوان الهاتف)"
+        } else {
+            "Samsung/LG HDMI · http://$host:8765 · رمز الاقتران: $code"
+        }
     }
 
     fun start(languageCode: String = language.code) {
@@ -229,6 +278,10 @@ class LiveGameTranslator(
         }
         language = selected
         enabled = true
+        gameTranslationPackManager.setConsoleTarget(consoleHost, isPs5)
+        gameTranslationPackManager.refreshAsync(force = false)
+        acquireGameTranslatorReceiver()
+        PhoneReceiverServer.setGameTranslatorOcrActive(gameTranslatorReceiverOwnerHeld)
         beginLoop()
     }
 
@@ -236,19 +289,27 @@ class LiveGameTranslator(
         val clearPtsNs = System.nanoTime()
         tvClient?.sendCaptions(emptyList(), clearPtsNs, sessionId)
         PhoneReceiverServer.publishCaptionsToReceivers(emptyList(), clearPtsNs)
+        PhoneReceiverServer.publishGameTranslatorOcrCaptions(emptyList(), clearPtsNs)
+        releaseGameTranslatorReceiver()
         loop?.cancel()
         resetCaptionCache()
         onCaption(emptyList())
     }
 
     fun resume() {
-        if (enabled && loop?.isActive != true) beginLoop()
+        if (enabled && loop?.isActive != true) {
+            gameTranslationPackManager.setConsoleTarget(consoleHost, isPs5)
+            acquireGameTranslatorReceiver()
+            PhoneReceiverServer.setGameTranslatorOcrActive(gameTranslatorReceiverOwnerHeld)
+            beginLoop()
+        }
     }
 
     fun stop() {
         val clearPtsNs = System.nanoTime()
         tvClient?.sendCaptions(emptyList(), clearPtsNs, sessionId)
         PhoneReceiverServer.publishCaptionsToReceivers(emptyList(), clearPtsNs)
+        PhoneReceiverServer.publishGameTranslatorOcrCaptions(emptyList(), clearPtsNs)
         enabled = false
         pause()
         resetCaptionCache()
@@ -258,8 +319,8 @@ class LiveGameTranslator(
 
     fun close() {
         stop()
+        releaseGameTranslatorReceiver()
         val scopeJob = scope.coroutineContext[kotlinx.coroutines.Job]
-        scopeJob?.invokeOnCompletion { gameTranslationPackStore.close() }
         scopeJob?.cancel()
     }
 
@@ -273,7 +334,11 @@ class LiveGameTranslator(
                 var tessBaseApi: TessBaseAPI? = null
                 try {
                     val activeLanguage = language
-                    onStatus("جارٍ تجهيز التعرف والترجمة على الجهاز…")
+                    onStatus("جارٍ تجهيز OCR والترجمة…\n${gameTranslatorPairingHint()}")
+                    if (isPs5) {
+                        withContext(Dispatchers.IO) { gameTranslationPackManager.updateActiveGame() }
+                        lastGameStatusCheckElapsedMs = SystemClock.elapsedRealtime()
+                    }
                     val arabicOcr = activeLanguage.script == Script.ARABIC
                     activeRecognizer = if (arabicOcr) null else createRecognizer(activeLanguage.script)
                     activeTranslator = if (arabicOcr) null else Translation.getClient(
@@ -286,10 +351,14 @@ class LiveGameTranslator(
                         DownloadConditions.Builder().requireWifi().build()
                     )?.awaitResult()
                     currentCoroutineContext().ensureActive()
-                    onStatus("الترجمة الحية تعمل: ${activeLanguage.label} ← العربية")
+                    onStatus("الترجمة الحية تعمل: ${activeLanguage.label} ← العربية\n${gameTranslatorPairingHint()}")
                     while (isActive && enabled) {
                         currentCoroutineContext().ensureActive()
                         val sampleStartedAt = SystemClock.elapsedRealtime()
+                        if (isPs5 && sampleStartedAt - lastGameStatusCheckElapsedMs >= 45_000L) {
+                            lastGameStatusCheckElapsedMs = sampleStartedAt
+                            withContext(Dispatchers.IO) { gameTranslationPackManager.updateActiveGame() }
+                        }
                         val bitmap = captureFrame()
                         val samplePtsNs = System.nanoTime()
                         if (bitmap == null) {
@@ -403,11 +472,12 @@ class LiveGameTranslator(
                                         emptyFrameCount = 0
                                         val captions = resolveCaptionLines(detected) { original ->
                                             // PSLINK_OCR_GAME_PACK_LOOKUP_V1: exact/reviewed pack text first, existing ML Kit fallback second.
-                                            val packTranslation = withContext(Dispatchers.IO) {
-                                                runCatching {
-                                                    gameTranslationPackStore.lookupArabicTranslation(original, activeLanguage.code)
-                                                }.getOrNull()
-                                            }
+                                            // PSLINK_GAME_TRANSLATOR_ARABIC_PACK_LOOKUP_V1
+                                            val packTranslation = if (activeLanguage.code == TranslateLanguage.ENGLISH) {
+                                                withContext(Dispatchers.IO) {
+                                                    runCatching { gameTranslationPackManager.lookupArabic(original) }.getOrNull()
+                                                }
+                                            } else null
                                             packTranslation ?: translator.translate(original).awaitResult().trim()
                                         }
                                         publishCaptionGeometry(captions, samplePtsNs)
@@ -432,6 +502,8 @@ class LiveGameTranslator(
                         val clearPtsNs = System.nanoTime()
                         tvClient?.sendCaptions(emptyList(), clearPtsNs, sessionId)
                         PhoneReceiverServer.publishCaptionsToReceivers(emptyList(), clearPtsNs)
+                        PhoneReceiverServer.publishGameTranslatorOcrCaptions(emptyList(), clearPtsNs)
+                        releaseGameTranslatorReceiver()
                         onCaption(emptyList())
                         onStatus("توقفت الترجمة الحية: ${error.localizedMessage ?: "تعذر معالجة إطار الفيديو"}")
                     }

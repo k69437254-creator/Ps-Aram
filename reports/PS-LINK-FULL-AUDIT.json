@@ -1,13 +1,24 @@
 {
-  "generated_utc": "2026-11-25T03:08:26.224846+00:00",
+  "generated_utc": "2026-12-08T01:01:49.779505+00:00",
   "branch": "feature/platform-completion-pack",
-  "head": "e6e988e3a93c9eaa03be40ea6243940fae964a9d",
+  "head": "90ab464fb13f2688cf0bd74c5420e2d46d657fce",
   "working_tree_dirty": true,
-  "tracked_file_count": 194,
-  "untracked_file_count": 8,
-  "text_file_count": 194,
-  "binary_file_count": 8,
-  "missing_tracked_files": [],
+  "tracked_file_count": 344,
+  "untracked_file_count": 33,
+  "text_file_count": 351,
+  "binary_file_count": 16,
+  "missing_tracked_files": [
+    "mobile/src/main/java/com/pslink/mobile/GamePackTextMatcher.kt",
+    "mobile/src/main/java/com/pslink/mobile/GameTranslationPackStore.kt",
+    "mobile/src/test/java/com/pslink/mobile/GamePackTextMatcherTest.kt",
+    "receivers/tizen/app.css",
+    "receivers/tizen/media-player.js",
+    "receivers/tizen/pslink-client.js",
+    "receivers/webos/app.css",
+    "receivers/webos/media-player.js",
+    "receivers/webos/pslink-client.js",
+    "tests/test_pslink_game_translation_pack_contract.py"
+  ],
   "platforms": {
     "android-mobile": {
       "name": "Android Mobile",
@@ -16,10 +27,10 @@
       "missing_artifacts": [],
       "source_status": "PARTIAL",
       "known_gaps": [
-        "PSN account extraction is manual redirect-link handling, not silent OAuth.",
-        "Live OCR samples frames; Arabic OCR uses a bundled Tesseract model but accuracy is not validated on devices.",
-        "Long-duration A/V synchronization and device stability are not proven by source tests.",
-        "Phone-to-TV has local unencrypted ws:// and HTTP paths by default. Exact Origin allowlisting and trusted WSS endpoints are supported, but require deployment configuration and a trusted reverse proxy; the proxy-to-phone hop remains cleartext."
+        "PSN account extraction uses a manual redirect-link flow; no verified Sony contract in this repository supports replacing it with silent OAuth.",
+        "Live OCR samples frames; Arabic OCR passes bundled synthetic samples but game-scene accuracy and device performance are not validated.",
+        "HLS has a Chiaki PCM-to-AAC route and a Playback Capture fallback; actual PS5 audio capture, long-duration A/V synchronization, and device stability still need device validation.",
+        "Phone-to-TV has local unencrypted ws:// and HTTP paths by default. Trusted WSS/HTTPS proxy configuration exists, but the proxy-to-phone hop remains cleartext unless separately protected."
       ]
     },
     "android-tv": {
@@ -57,24 +68,22 @@
     },
     "tizen": {
       "name": "Samsung Tizen",
-      "source_artifacts_present": 5,
-      "source_artifacts_expected": 5,
+      "source_artifacts_present": 9,
+      "source_artifacts_expected": 9,
       "missing_artifacts": [],
       "source_status": "PARTIAL",
       "known_gaps": [
-        "AVPlay/HLS adapter and WSS-capable protocol client exist, but complete playback/audio behavior and packaged-app Origin behavior are not proven on a supported Tizen device.",
-        "Vendor package build/sign/install and long-session A/V sync are not evidenced by this source audit."
+        "GameTranslator HDMI adapter and authenticated tokenized SSE caption bridge are present. Samsung HDMI selection, packaging, signing, installation, and long-session behavior still require physical-device validation."
       ]
     },
     "webos": {
       "name": "LG webOS",
-      "source_artifacts_present": 5,
-      "source_artifacts_expected": 5,
+      "source_artifacts_present": 9,
+      "source_artifacts_expected": 9,
       "missing_artifacts": [],
       "source_status": "PARTIAL",
       "known_gaps": [
-        "HTML media/HLS adapter and WSS-capable protocol client exist, but complete playback/audio behavior and packaged-app Origin behavior are not proven on a supported webOS device.",
-        "IPK build/sign/install and long-session A/V sync are not evidenced by this source audit."
+        "GameTranslator HDMI adapter and authenticated tokenized SSE caption bridge are present. LG HDMI input, packaging, signing, installation, and long-session behavior still require physical-device validation."
       ]
     },
     "roku": {
@@ -84,8 +93,8 @@
       "missing_artifacts": [],
       "source_status": "PARTIAL",
       "known_gaps": [
-        "SceneGraph/BrightScript HLS receiver is a prototype.",
-        "No complete audio pipeline or A/V synchronization implementation is evidenced by current Roku source.",
+        "SceneGraph/BrightScript HLS receiver remains a prototype and reads its endpoint and pairing code from package configuration.",
+        "The receiver can consume the phone's HLS playlist, which includes AAC when an audio source is available; actual Roku audio/video playback and synchronization are not validated on a device.",
         "Package build/sign/device validation are not evidenced by source presence."
       ]
     },
@@ -129,15 +138,16 @@
     "fire-tv": "compatibility-pending",
     "tizen": "source-partial",
     "webos": "source-partial",
-    "roku": "prototype",
+    "roku": "package-candidate",
     "web": "source-partial",
     "xbox-edge": "browser-receiver-prototype",
-    "playstation": "source-partial"
+    "playstation": "source-partial",
+    "hisense-vidaa": "compatibility-pending"
   },
   "acceptance_matrix": {
     "android-mobile": {
       "sourceComplete": "PARTIAL",
-      "buildPassed": "NOT_VERIFIED_AFTER_WORKTREE_CHANGES_PREVIOUS_HEAD_FAILED_KOTLIN_COMPILE",
+      "buildPassed": "NOT_RUN_ON_CURRENT_HEAD",
       "unitTestsPassed": "NOT_RUN",
       "integrationTestsPassed": "NOT_RUN",
       "packageVerified": "NOT_BUILT",
@@ -226,18 +236,18 @@
       "physicalDeviceEvidence": "NOT_TESTED"
     },
     "roku": {
-      "sourceComplete": "PARTIAL",
-      "buildPassed": "NOT_BUILT",
-      "unitTestsPassed": "PASS_CONTRACT_ONLY",
+      "sourceComplete": "IMPROVED_CANDIDATE",
+      "buildPassed": "PENDING_CI",
+      "unitTestsPassed": "SOURCE_CONTRACT_ADDED_NOT_RUN_ON_THIS_HEAD",
       "integrationTestsPassed": "NOT_TESTED",
-      "packageVerified": "NOT_BUILT",
+      "packageVerified": "PENDING_CI_ZIP_VALIDATION",
       "installVerified": "NOT_TESTED",
-      "pairingPassed": "PASS_CONTRACT_ONLY",
-      "videoPassed": "NOT_TESTED_ON_DEVICE",
+      "pairingPassed": "SOURCE_PATH_ONLY",
+      "videoPassed": "NOT_TESTED",
       "audioPassed": "NOT_TESTED",
       "avSyncPassed": "NOT_TESTED",
       "longSessionStabilityPassed": "NOT_TESTED",
-      "securityReviewPassed": "PARTIAL_WSS_PROXY_NOT_END_TO_END_TLS",
+      "securityReviewPassed": "PARTIAL_WSS_TRUSTED_PROXY_OR_TRUSTED_LAN",
       "physicalDeviceEvidence": "NOT_TESTED"
     },
     "web": {
@@ -272,7 +282,7 @@
     },
     "playstation": {
       "sourceComplete": "PARTIAL_ANDROID_CHIAKI_ROUTE",
-      "buildPassed": "NOT_VERIFIED_AFTER_WORKTREE_CHANGES_PREVIOUS_HEAD_FAILED_KOTLIN_COMPILE",
+      "buildPassed": "NOT_RUN_ON_CURRENT_HEAD",
       "unitTestsPassed": "NOT_RUN",
       "integrationTestsPassed": "NOT_RUN",
       "packageVerified": "NOT_BUILT",
@@ -284,6 +294,21 @@
       "longSessionStabilityPassed": "NOT_TESTED",
       "securityReviewPassed": "PARTIAL_ORIGIN_AND_RATE_LIMITING_NO_TLS_LISTENER",
       "physicalDeviceEvidence": "NOT_TESTED"
+    },
+    "hisense-vidaa": {
+      "sourceComplete": "SHARED_BROWSER_RECEIVER_WITH_VIDAA_DETECTION",
+      "buildPassed": "NOT_APPLICABLE_HOSTED_WEB_APP",
+      "unitTestsPassed": "PASS_VIDAA_USER_AGENT_TEST_ONLY",
+      "integrationTestsPassed": "NOT_TESTED",
+      "packageVerified": "NOT_APPLICABLE",
+      "installVerified": "NOT_TESTED",
+      "pairingPassed": "NOT_TESTED",
+      "videoPassed": "NOT_TESTED",
+      "audioPassed": "NOT_TESTED",
+      "avSyncPassed": "NOT_TESTED",
+      "longSessionStabilityPassed": "NOT_TESTED",
+      "securityReviewPassed": "LOCAL_TRUSTED_LAN_ONLY; FIRMWARE_REVIEW_PENDING",
+      "physicalDeviceEvidence": "NOT_TESTED"
     }
   },
   "fully_accepted_platforms": 0,
@@ -292,12 +317,12 @@
     {
       "id": "PSL-001",
       "severity": "HIGH",
-      "state": "FIXED_IN_WORKTREE",
+      "state": "FIXED_IN_REPOSITORY",
       "path": "scripts/prepare_pslink_live_tv_streaming.py",
       "needle": "def ensure_sample_timestamp",
       "summary": "The overlay assumed fixed indentation and older caption-clear message shapes. Bootstrap failed first on the OCR timestamp and then on valid caption-clear calls carrying sessionId. The patch now accepts the current forms, preserves session IDs, and is idempotent.",
       "evidence": "GitHub Actions run 45481552752 failed before Gradle. Full bootstrap now succeeds on repeated local runs; focused overlay regression tests pass.",
-      "line": 91
+      "line": 106
     },
     {
       "id": "PSL-002",
@@ -307,17 +332,17 @@
       "needle": "android:usesCleartextTraffic=\"true\"",
       "summary": "Phone and TV servers still bind cleartext ws:// and HTTP on the LAN by default; there is no in-app TLS listener or server certificate identity. Pairing attempts are throttled and browser Origins are checked against an exact build-time allowlist. Android and browser clients support trusted WSS endpoints through a reverse proxy, but the proxy-to-phone hop remains cleartext unless separately protected.",
       "evidence": "PairingAttemptLimiter applies to TV WebSocket auth and phone WebSocket/Roku HTTP auth. Exact-source success clears only that exact source; overflow-bucket success is intentionally a no-op, so hash collisions may cause collateral throttling but cannot clear accumulated failures. Overflow buckets are bounded by maxTrackedSources and expire under the rolling window. JVM regression smoke verifies collision isolation, alternating-source lockout, the map bound, and expiry. OriginAllowlist covers WebSocket, Roku pairing HTTP, and HLS routes. Do not expose port 8765 or claim end-to-end TLS.",
-      "line": 27
+      "line": 17
     },
     {
       "id": "PSL-003",
       "severity": "HIGH",
       "state": "OPEN_LIMITATION",
-      "path": "mobile/src/main/java/com/pslink/mobile/capture/AacPlaybackCapture.kt",
-      "needle": "AudioPlaybackCaptureConfiguration.Builder(projection)",
-      "summary": "The HLS AAC source is Android Playback Capture and depends on Android 10+, permission, and source-app capture policy. It is not the native Chiaki decoded-game-audio callback. Synthetic AAC tests verify muxing, not PS5 audio capture; device evidence is absent.",
-      "evidence": "The separate Chiaki PCM bridge is source-patched but native audio capture is not demonstrated; prior CI failure was before APK creation and no PS5/device test is available.",
-      "line": 46
+      "path": "mobile/src/main/java/com/pslink/mobile/capture/ChiakiPcmHlsBridge.kt",
+      "needle": "fun publish(pcm16: ByteArray",
+      "summary": "HLS has a direct Chiaki decoded-PCM to AAC-LC route and a single-source Android Playback Capture fallback. Runtime PS5 audio capture and fallback behavior still require device evidence.",
+      "evidence": "The service attaches the native PCM bridge for HLS, encodes PCM to AAC, and routes fallback only when PCM is unavailable or encoding fails. Current source contracts pass; no current-HEAD Android build or physical-device run is recorded.",
+      "line": 29
     },
     {
       "id": "PSL-004",
@@ -327,7 +352,7 @@
       "needle": "private fun ocrArabic",
       "summary": "Arabic OCR now has three generated image samples covering font weight, size, background, and contrast. This is a narrow synthetic check, not game-scene accuracy or Android performance validation. Model provenance and redistribution terms still need confirmation.",
       "evidence": "Local Tesseract 5.5.4 sample test passed; physical-device OCR remains NOT TESTED.",
-      "line": 535
+      "line": 725
     },
     {
       "id": "PSL-005",
@@ -337,7 +362,7 @@
       "needle": "\"acceptanceMatrixVersion\"",
       "summary": "No platform has complete acceptance evidence: APK/WGT/IPK/Roku packaging, installation, real pairing, audio/video, A/V sync, long-session stability, security, and physical-device evidence remain incomplete.",
       "evidence": "Acceptance matrix records 0/10 fully accepted platforms; browser and vendor receiver tests are simulated.",
-      "line": 176
+      "line": 193
     },
     {
       "id": "PSL-006",
@@ -352,7 +377,7 @@
     {
       "id": "PSL-007",
       "severity": "LOW",
-      "state": "FIXED_IN_WORKTREE",
+      "state": "FIXED_IN_REPOSITORY",
       "path": "scripts/verify-platform-completion-pack.sh",
       "needle": "#!/usr/bin/env bash",
       "summary": "Four shell scripts used a machine-specific Termux interpreter path and could not be launched directly on Linux. Their shebangs now use env bash.",
@@ -362,64 +387,65 @@
     {
       "id": "PSL-008",
       "severity": "MEDIUM",
-      "state": "FIXED_IN_WORKTREE",
+      "state": "FIXED_IN_REPOSITORY",
       "path": "tv/app/src/main/java/com/pslink/tv/TvSubtitleServer.kt",
       "needle": "PsLinkProtocol.KIND_HEARTBEAT_ACK",
       "summary": "The Android TV receiver accepted v2 pairing but did not answer application-level heartbeat messages, causing compatible browser receivers to treat a live session as stalled. It now validates the protocol version and replies with HEARTBEAT_ACK.",
       "evidence": "The cross-platform regression suite and v2 protocol source tests pass; Android compilation remains blocked by the missing SDK.",
-      "line": 157
+      "line": 223
     },
     {
       "id": "PSL-009",
       "severity": "HIGH",
-      "state": "FIXED_IN_WORKTREE",
+      "state": "FIXED_IN_REPOSITORY",
       "path": "mobile/src/main/java/com/pslink/mobile/TvSubtitleClient.kt",
       "needle": "private val mediaStateLock = java.lang.Object()",
       "summary": "The media sender used an untagged queue and could send stale packets through a replacement WebSocket; it also lacked bounded retry after transient disconnects. Queue entries now carry socket/generation identity, transitions are synchronized, and capped reconnect stops on manual disconnect.",
       "evidence": "Cross-platform regression tests and media-state source checks pass; Android/Kotlin compilation could not be run without an Android SDK.",
-      "line": 74
+      "line": 85
     },
     {
       "id": "PSL-010",
       "severity": "MEDIUM",
-      "state": "FIXED_IN_WORKTREE",
+      "state": "FIXED_IN_REPOSITORY",
       "path": "tv/app/src/main/java/com/pslink/tv/TvMediaPlayer.kt",
       "needle": "val inputIndex = codec.dequeueInputBuffer(10_000)",
       "summary": "A temporarily unavailable MediaCodec input buffer incorrectly forced the decoder to wait for a new keyframe, potentially freezing video until the next IDR. The transient no-buffer path now drops only that sample; actual invalid-buffer handling still requests keyframe recovery.",
       "evidence": "The focused regression contract passes; physical decoder behavior remains untested.",
-      "line": 253
+      "line": 288
     },
     {
       "id": "PSL-011",
       "severity": "HIGH",
-      "state": "FIXED_IN_WORKTREE",
+      "state": "FIXED_IN_REPOSITORY",
       "path": "mobile/src/main/java/com/pslink/mobile/LiveGameTranslator.kt",
       "needle": "continuation.resume(bitmap) { _ -> releaseBitmap() }",
       "summary": "The PixelCopy cancellation callback used a three-argument lambda incompatible with the resolved kotlinx.coroutines API, preventing mobile Kotlin compilation. It now accepts the Throwable callback parameter and still releases the bitmap on cancellation.",
       "evidence": "GitHub Actions run 45504723970 reported the type mismatch at this callback. The local compiler dependency is Android SDK/Gradle configuration, so the complete mobile build has not yet been rerun against this worktree.",
-      "line": 388
+      "line": 564
     },
     {
       "id": "PSL-012",
       "severity": "HIGH",
-      "state": "FIXED_IN_WORKTREE",
+      "state": "FIXED_IN_REPOSITORY",
       "path": "mobile/src/main/java/com/pslink/mobile/TvSubtitleClient.kt",
       "needle": ".put(\"sessionId\", sessionId)",
       "summary": "Protocol v2 messages were not consistently bound to active sessions: mobile media_config lacked the ID, receiver servers accepted some stale controls/binary frames, and browser clients did not bind ACKs or heartbeats to their connection. The Android sender, three TV servers, phone server, and web/Tizen/webOS/Xbox clients now issue and enforce per-connection session IDs, including reconnect rebind and session-bound READY/ACK/stream URL messages.",
       "evidence": "Cross-platform JS lifecycle tests and Python source contracts verify authenticated session IDs, stale READY/stream rejection, media_config rebinding, server ACK identity, and active-socket binary guards. Android compile remains blocked locally by the missing SDK.",
-      "line": 503
+      "line": 514
     },
     {
       "id": "PSL-013",
       "severity": "HIGH",
-      "state": "FIXED_IN_WORKTREE",
+      "state": "FIXED_IN_REPOSITORY",
       "path": "mobile/src/main/java/com/pslink/mobile/capture/PhoneReceiverServer.kt",
-      "needle": "private val sessions = ConcurrentHashMap<DefaultWebSocketServerSession, String>()",
+      "needle": "private val sessions = ConcurrentHashMap<DefaultWebSocketServerSession, ActivePhoneSession>()",
       "summary": "The phone-side WebSocket server authenticated browser receivers by pairing code but did not require a connection session ID; broadcasts were not scoped to the receiver connection. It now stores a per-socket session ID, rejects mismatched heartbeat frames, and tags READY, subtitle, and HLS URL messages for each recipient.",
       "evidence": "Python source contracts check session binding and per-client stream URL generation; browser tests validate READY, stream URL, subtitle, ACK, heartbeat, WSS, and HTTPS HLS routing.",
-      "line": 78
+      "line": 170
     }
   ],
+  "github_actions_evidence_note": "Historical runs only; none verifies the current HEAD.",
   "github_actions_evidence": [
     {
       "run_id": "45504723970",
@@ -448,36 +474,28 @@
   ],
   "local_test_evidence": [
     {
-      "command": "bash scripts/check-platform-regressions.sh",
-      "result": "PASS (27 JavaScript syntax checks, receiver suites, JSON manifests, 10 targets, shell syntax, source validator, 23 Python contract tests)"
-    },
-    {
       "command": "bash scripts/check-source.sh",
-      "result": "PASS"
+      "result": "PASS before audit metadata edits (package/resource validation, HLS/PCM contracts, backup guard, Android XML, PS5 wiring)"
     },
     {
-      "command": "python3 tests/test_arabic_ocr.py -v",
-      "result": "PASS (three bundled-model synthetic Arabic samples)"
-    },
-    {
-      "command": "kotlinc + JVM smoke tests for OriginAllowlist and PairingAttemptLimiter",
-      "result": "PASS (collision success isolation, alternating-source lockout, maxTrackedSources bound, window expiry, Origin normalization; Gradle/JUnit runner unavailable because Android SDK is missing)"
+      "command": "bash scripts/check-platform-regressions.sh",
+      "result": "PASS before audit metadata edits (27 JavaScript syntax checks, receiver suites, 26 protocol/source tests, JSON manifests, 10 targets, 20 shell scripts, source validator)"
     },
     {
       "command": "python3 -m unittest discover -s tests -v",
-      "result": "PASS (24 Python unit and source-contract tests)"
+      "result": "PASS before audit metadata edits (40 tests)"
     },
     {
-      "command": "bash scripts/10-final-audit-runner.sh",
-      "result": "PASS (9 audit scripts; 77 PASS, 6 WARN, 0 BLOCKER, 0 FAILED)"
+      "command": "python3 tests/test_arabic_ocr.py -v",
+      "result": "PASS before audit metadata edits (1 test covering 3 bundled synthetic samples; not game-scene/device accuracy evidence)"
     },
     {
       "command": "Gradle Android tests/builds",
-      "result": "BLOCKED locally: Android SDK is not installed; prior committed-HEAD run 45504723970 failed Kotlin compilation before any APK build; no CI run exists for these unpushed worktree changes"
+      "result": "NOT RUN on current HEAD; no local Android build was attempted or SDK installed. GitHub Actions must build and test the current source."
     },
     {
-      "command": "git diff --check",
-      "result": "PASS"
+      "command": "Physical-device media/security validation",
+      "result": "NOT RUN; real PS5, Android, Roku, Tizen, webOS, browser, and Xbox Edge evidence remains outstanding."
     }
   ],
   "inventory_excluded_generated_reports": [
@@ -486,10 +504,24 @@
   ],
   "inventory": [
     {
+      "path": ".github/scripts/run-mobile-emulator-smoke.sh",
+      "tracked": true,
+      "bytes": 6444,
+      "sha256": "3b190f41e5ade917d39e23b115512b7b986f317cf07625d7cad7d8d3afa0fffe",
+      "kind": "text"
+    },
+    {
+      "path": ".github/scripts/smoke-test-mobile.sh",
+      "tracked": true,
+      "bytes": 2145,
+      "sha256": "396d7c6b1bec71ca26ace23635bc8e466fabf0ce981fd182d981efbc92d578b4",
+      "kind": "text"
+    },
+    {
       "path": ".github/workflows/android.yml",
       "tracked": true,
-      "bytes": 8120,
-      "sha256": "747891a5031be5271aae14cbd2c4227abf43c6e946deada272127ba4730a8392",
+      "bytes": 10082,
+      "sha256": "73b9e30a1331c5001cec525bd204b78d05afc57de75cd5bda6c54d8c1b375101",
       "kind": "text"
     },
     {
@@ -500,24 +532,52 @@
       "kind": "text"
     },
     {
+      "path": ".github/workflows/roku.yml",
+      "tracked": true,
+      "bytes": 1159,
+      "sha256": "b5b7c2d6c50437572e3abcdc60fd2d2b92453894297993db613dca8d5996c469",
+      "kind": "text"
+    },
+    {
+      "path": ".github/workflows/tizen-receiver-ci.yml",
+      "tracked": true,
+      "bytes": 1615,
+      "sha256": "ee7aaf805c9e679db8f703ec8252472557dd52414db76d9ef0edff05d8a9123b",
+      "kind": "text"
+    },
+    {
+      "path": ".github/workflows/tizen-samsung-signed-wgt.yml",
+      "tracked": true,
+      "bytes": 2932,
+      "sha256": "cda2e0ab598e1ca6927d5bf31d7d82b8b264fb9c2987420424de2637feaeca8f",
+      "kind": "text"
+    },
+    {
       "path": ".github/workflows/tv-native-web-receivers.yml",
       "tracked": true,
-      "bytes": 2090,
-      "sha256": "33a34dbb28c87a56f0c60dd7aebb9bc82fb306b4e4325c46e377779df9a8637d",
+      "bytes": 2331,
+      "sha256": "05ff9be2bc8370c67d81b78edef77b2d269ad8e73d4a3e45c38101da83667d7f",
       "kind": "text"
     },
     {
       "path": ".github/workflows/tv-web-receiver.yml",
       "tracked": true,
-      "bytes": 1013,
-      "sha256": "f0ea4b8dd80450ba6157cd11957c9f5368b4a48c686ffe46dffadd66cbc8205d",
+      "bytes": 2493,
+      "sha256": "adfbec53280194adc7d3fbee0cf08f94bb220b29c1c344e4bdb962af0b1eb74a",
+      "kind": "text"
+    },
+    {
+      "path": ".github/workflows/webos.yml",
+      "tracked": true,
+      "bytes": 4421,
+      "sha256": "76001f0d744becef7fce15e22d3f6234710199df64280d0d413a87bccad53882",
       "kind": "text"
     },
     {
       "path": ".gitignore",
       "tracked": true,
-      "bytes": 371,
-      "sha256": "485392d2d088b3c80f73c2752bced95f07dc0371cb75238e7ea805bdffb2092d",
+      "bytes": 444,
+      "sha256": "180b3c296e86bd9b7fc7fd1c553add270c43b2f2923d8d56c7ffd355f6477072",
       "kind": "text"
     },
     {
@@ -535,10 +595,24 @@
       "kind": "text"
     },
     {
+      "path": "LICENSES/Apache-2.0.txt",
+      "tracked": true,
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "kind": "text"
+    },
+    {
       "path": "LICENSES_README.md",
       "tracked": true,
       "bytes": 194,
       "sha256": "8df539a51af8bafb290109554519dd1a584841b2c38d92f1e19debcedef7a165",
+      "kind": "text"
+    },
+    {
+      "path": "LIVE_AUDIO_TRANSLATION_AR.md",
+      "tracked": true,
+      "bytes": 5050,
+      "sha256": "1a7c80fed83d6c3bf169ced224d4e7c5f56465e7592841b7e0ac92b3ebe2d9ab",
       "kind": "text"
     },
     {
@@ -551,15 +625,15 @@
     {
       "path": "README.md",
       "tracked": true,
-      "bytes": 11589,
-      "sha256": "93deb7e3fb7835d022f9aa90ae103cc8450bf146ad725e86da5b00cbb9b4403f",
+      "bytes": 12480,
+      "sha256": "8b434eab81acd4f45f1a52267b831e98916d521db75f517fa14986129c16852f",
       "kind": "text"
     },
     {
       "path": "THIRD_PARTY_NOTICES.md",
       "tracked": true,
-      "bytes": 2263,
-      "sha256": "56662b51ca168db7313f71063073711f423af4b55f64a16baca9a417dd6b6134",
+      "bytes": 4321,
+      "sha256": "19f46aeb03933891ceba4f205de9c1e90ddd99b39134735a81036360fdb43455",
       "kind": "text"
     },
     {
@@ -579,8 +653,43 @@
     {
       "path": "core/shared/build.gradle.kts",
       "tracked": true,
-      "bytes": 428,
-      "sha256": "992faec8fc4bef1da39fbde2d7a219d1b7c2ea3b465d6abd3f00420632a8c841",
+      "bytes": 551,
+      "sha256": "1180ac0e5049c4c60b09dba9f5a24e2c811dbd6ac0391c8dc0a58dcfc06cb695",
+      "kind": "text"
+    },
+    {
+      "path": "core/shared/src/main/java/com/pslink/core/BoundedByteAccumulator.kt",
+      "tracked": true,
+      "bytes": 907,
+      "sha256": "c5e86487d95f707fa6bbef2eb3ab6973141aa4e9e7d2b702a41468af7b2a0e56",
+      "kind": "text"
+    },
+    {
+      "path": "core/shared/src/main/java/com/pslink/core/BoundedMediaQueue.kt",
+      "tracked": true,
+      "bytes": 4120,
+      "sha256": "fe3149aaac7b7583a032f9786b41aa41d3821d1922eec8b8c38e6d2233b25e34",
+      "kind": "text"
+    },
+    {
+      "path": "core/shared/src/main/java/com/pslink/core/ConnectionSlotLimiter.kt",
+      "tracked": true,
+      "bytes": 1030,
+      "sha256": "83d5e2f1022e4627016db13224ce53d99327364f36b41a4c52d31b19f6da769c",
+      "kind": "text"
+    },
+    {
+      "path": "core/shared/src/main/java/com/pslink/core/OriginAllowlist.kt",
+      "tracked": true,
+      "bytes": 1449,
+      "sha256": "8ff17ca570d2b2b6ae1d46e33ad17f1684a95c9ae38905a23f9991f12a537adc",
+      "kind": "text"
+    },
+    {
+      "path": "core/shared/src/main/java/com/pslink/core/PairingAttemptLimiter.kt",
+      "tracked": true,
+      "bytes": 3736,
+      "sha256": "cdbe01fb4d1ddbee024d3c902fa13f9116a3046da5551e4b20cbbd288ad801ea",
       "kind": "text"
     },
     {
@@ -593,8 +702,15 @@
     {
       "path": "core/shared/src/main/java/com/pslink/core/PsLinkProtocol.kt",
       "tracked": true,
-      "bytes": 3565,
-      "sha256": "146f34c538ff23b6055aaacba7c1758d28f118cfd83eaf68d367a7840f6b4589",
+      "bytes": 4020,
+      "sha256": "515bf3df4d20ca7af86ba33d11354b0f0836636330a337b18075e15aae0f0e4b",
+      "kind": "text"
+    },
+    {
+      "path": "core/shared/src/main/java/com/pslink/core/SessionIds.kt",
+      "tracked": true,
+      "bytes": 189,
+      "sha256": "cccc829de57ff5a290f7626aa27c12d6822bad12f55fee13af9a1708ddf47718",
       "kind": "text"
     },
     {
@@ -605,10 +721,52 @@
       "kind": "text"
     },
     {
+      "path": "core/shared/src/test/java/com/pslink/core/BoundedByteAccumulatorTest.kt",
+      "tracked": true,
+      "bytes": 976,
+      "sha256": "c43d94b1b4e4dccf4d9529c384515473670dc159a9e6099f0201c54bd2ab4e31",
+      "kind": "text"
+    },
+    {
+      "path": "core/shared/src/test/java/com/pslink/core/BoundedMediaQueueTest.kt",
+      "tracked": true,
+      "bytes": 5383,
+      "sha256": "5ceab780a3509a573706c589048947a313e211163c4a058ba618cc9a5ba7ad4f",
+      "kind": "text"
+    },
+    {
+      "path": "core/shared/src/test/java/com/pslink/core/ConnectionSlotLimiterTest.kt",
+      "tracked": true,
+      "bytes": 2268,
+      "sha256": "b4b20550474fe98dd880c0740c5e7a79d23979448d1d1a04e4d8c2bb34a152f7",
+      "kind": "text"
+    },
+    {
+      "path": "core/shared/src/test/java/com/pslink/core/OriginAllowlistTest.kt",
+      "tracked": true,
+      "bytes": 1194,
+      "sha256": "3236c9c2cbb0d260b86fcfa11810d41d452d046f53fe888a585c455710cb5cee",
+      "kind": "text"
+    },
+    {
+      "path": "core/shared/src/test/java/com/pslink/core/PairingAttemptLimiterTest.kt",
+      "tracked": true,
+      "bytes": 6264,
+      "sha256": "82c4198a8fa99006342f88cea306138e8125e87f5cd5ddb9932fa0c685affb40",
+      "kind": "text"
+    },
+    {
       "path": "core/shared/src/test/java/com/pslink/core/PairingCodeTest.kt",
       "tracked": true,
       "bytes": 1566,
       "sha256": "ea444ba2ada41be9c870e15bfb4d36cbf7755d9b7a727ef0c07b1cf93b16d860",
+      "kind": "text"
+    },
+    {
+      "path": "core/shared/src/test/java/com/pslink/core/SessionIdsTest.kt",
+      "tracked": true,
+      "bytes": 507,
+      "sha256": "00be519c1b23e1bef566da5bde296fc0b94dd6830e1f2a0657b057930c2b2c8c",
       "kind": "text"
     },
     {
@@ -619,10 +777,38 @@
       "kind": "text"
     },
     {
+      "path": "core/shared/src/test/java/com/pslink/core/SubtitlePacketTest.kt",
+      "tracked": true,
+      "bytes": 3959,
+      "sha256": "dda576c55ef5988c41f9adf608019d847318fd633a92de45934595985f691d12",
+      "kind": "text"
+    },
+    {
       "path": "docs/ARCHITECTURE.md",
       "tracked": true,
       "bytes": 3788,
       "sha256": "6ccd907ca35aae484763a027094bfaa45d378edf7c1ae805b5692c45e562a5d6",
+      "kind": "text"
+    },
+    {
+      "path": "docs/GAME_TRANSLATION_PACKS_AR.md",
+      "tracked": true,
+      "bytes": 338,
+      "sha256": "5f093da6e230259e6c449ea7c2691fadbcca954234f55d805e4e7faa8df16c75",
+      "kind": "text"
+    },
+    {
+      "path": "docs/HARDWARE-ACCEPTANCE-PLAN-AR.md",
+      "tracked": true,
+      "bytes": 2243,
+      "sha256": "a1d690ee331fdf5a2b587601c4194ac60aeff6c446da8244ecc61546e5c6ed1f",
+      "kind": "text"
+    },
+    {
+      "path": "docs/PS-LINK-REMAINING-REPAIRS-79fe9bd.md",
+      "tracked": true,
+      "bytes": 1868,
+      "sha256": "6a4db12c1cd7b84c20359516d5c6803c3dd32f1902b4a6a6035783ee90845ab9",
       "kind": "text"
     },
     {
@@ -640,6 +826,13 @@
       "kind": "text"
     },
     {
+      "path": "docs/PSN-OAUTH-DECISION-AR.md",
+      "tracked": true,
+      "bytes": 1693,
+      "sha256": "0fe5f9a21303048b79252c71724c83a2105cfba4bc55d0c36819b0112dc16966",
+      "kind": "text"
+    },
+    {
       "path": "docs/PSN_OAUTH_UPDATE_AR.md",
       "tracked": true,
       "bytes": 3872,
@@ -647,10 +840,52 @@
       "kind": "text"
     },
     {
+      "path": "docs/REMAINING-REPAIR-CLOSURE-AR.md",
+      "tracked": true,
+      "bytes": 5662,
+      "sha256": "481970449ee69ce9b062ae80f2548cdd76e38c8da89d52d60aa1deb84afc5653",
+      "kind": "text"
+    },
+    {
       "path": "docs/REPAIR-BASELINE-2026-11-23.md",
       "tracked": true,
       "bytes": 4154,
       "sha256": "d58288b4be347b0b107d8d1e9c1e440412e3a98fa0423a75de29e9c3a6540589",
+      "kind": "text"
+    },
+    {
+      "path": "docs/TRANSPORT-TLS-RELEASE-GATE-AR.md",
+      "tracked": true,
+      "bytes": 2038,
+      "sha256": "039cd9c41bfa72f88b2a20cb11542ad86b024983d3c57a61551c8e84441304b5",
+      "kind": "text"
+    },
+    {
+      "path": "docs/UNIFIED_BROWSER_RECEIVER_AR.md",
+      "tracked": true,
+      "bytes": 5535,
+      "sha256": "7d7e55e0cf41d916059f8ca112e5057eea18f94c09a16be786418ebbfb6311e5",
+      "kind": "text"
+    },
+    {
+      "path": "docs/VIDAA_RECEIVER_AR.md",
+      "tracked": true,
+      "bytes": 8685,
+      "sha256": "af1f207697ce2e8de9609483a7a3e90b7bafbf9bfdb13a767f221b8442665885",
+      "kind": "text"
+    },
+    {
+      "path": "docs/XBOX_NATIVE_ENGINE_POC.md",
+      "tracked": true,
+      "bytes": 1467,
+      "sha256": "3dd90b508f4ae394ba2c288bcccad9a8435ae9aa962890d84a65c28fe4488d11",
+      "kind": "text"
+    },
+    {
+      "path": "docs/XBOX_REMOTE_PLAY_INTEGRATION.md",
+      "tracked": true,
+      "bytes": 2371,
+      "sha256": "20ebe534008417bb05d3c2fdfd55422b46dc8723c9be80fd924138115e129943",
       "kind": "text"
     },
     {
@@ -663,8 +898,8 @@
     {
       "path": "gradle/libs.versions.toml",
       "tracked": true,
-      "bytes": 3253,
-      "sha256": "707452af4621c7e22b5052938348ba0f83d9bbb0cc106a1089f92a0f4717475b",
+      "bytes": 3239,
+      "sha256": "ffb0073f76e7fafcf1183c32b05ece63f5d7aca2658d82bd313303c3325c7f8b",
       "kind": "text"
     },
     {
@@ -677,8 +912,8 @@
     {
       "path": "gradle/wrapper/gradle-wrapper.properties",
       "tracked": true,
-      "bytes": 203,
-      "sha256": "d971d89684bb2742457f87178f7155beeb512fab865e1ef8b337bc3a55fae181",
+      "bytes": 201,
+      "sha256": "c8e5d58dbf6f552084dcb638d12ee232d1e0cd85d33fce0a5a7c81f06322f98d",
       "kind": "text"
     },
     {
@@ -691,22 +926,22 @@
     {
       "path": "mobile/build.gradle.kts",
       "tracked": true,
-      "bytes": 5436,
-      "sha256": "869b5574f6b273f2b19f8346b70bec80b07f51c04cd41c0ed16c00907e61fc3f",
+      "bytes": 11152,
+      "sha256": "c19bf59fae83378c5598079b16c7d4ee8cce3aaac5553f562f3d87b20704cdf8",
       "kind": "text"
     },
     {
       "path": "mobile/proguard-rules.pro",
       "tracked": true,
-      "bytes": 182,
-      "sha256": "9ea497b2566413afe44f51b0ca931bec20f9d4efd9d7e96c6c9d997adde7afee",
+      "bytes": 236,
+      "sha256": "693de1751abb193d0498a8e7706fb238013efb0e54e100733c06b55ead9ab7dc",
       "kind": "text"
     },
     {
       "path": "mobile/src/main/AndroidManifest.xml",
       "tracked": true,
-      "bytes": 4159,
-      "sha256": "4ee4fd8e13176460402dd2d52506b095499da316949abf00a4e98620fb32f7b9",
+      "bytes": 4513,
+      "sha256": "55367b9595801812c5475e32472547418e2333d3ddbf06281f3159e61c07b76a",
       "kind": "text"
     },
     {
@@ -719,22 +954,64 @@
     {
       "path": "mobile/src/main/java/com/metallic/chiaki/touchcontrols/ControlLayoutEditor.kt",
       "tracked": true,
-      "bytes": 14034,
-      "sha256": "782dc8e46a189e226de2a84f9c11d3bdc509660e8b6cf43b8c28d40d09d4160d",
+      "bytes": 16206,
+      "sha256": "c3e663bd818fd02212bd0bca44ca81bece3885854b8d27f3899a91d6d5a9b49b",
+      "kind": "text"
+    },
+    {
+      "path": "mobile/src/main/java/com/pslink/mobile/DialogueContext.kt",
+      "tracked": true,
+      "bytes": 5090,
+      "sha256": "bf0709829fb027beae1b7aedf88471b883bd12210bbaf00f3b39b1334a731433",
+      "kind": "text"
+    },
+    {
+      "path": "mobile/src/main/java/com/pslink/mobile/GameDialogueLexicon.kt",
+      "tracked": true,
+      "bytes": 11072,
+      "sha256": "9d82e847e57103f18296281d0dc24e8d62df6e7d718f95621836fcde1fbcf444",
+      "kind": "text"
+    },
+    {
+      "path": "mobile/src/main/java/com/pslink/mobile/GoogleMlKitStreamingAsr.kt",
+      "tracked": true,
+      "bytes": 13693,
+      "sha256": "73a604f6cbd70d563da14ba2d8af5ba0fe0f5a3a11789149a2553dcbdb45a9ad",
+      "kind": "text"
+    },
+    {
+      "path": "mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt",
+      "tracked": true,
+      "bytes": 43007,
+      "sha256": "5e7c70309622586fae2d4a3b5f7e8e20a27a80645b4562ac7914c61af5e23c79",
       "kind": "text"
     },
     {
       "path": "mobile/src/main/java/com/pslink/mobile/LiveCaptionOverlayView.kt",
       "tracked": true,
-      "bytes": 5683,
-      "sha256": "e769dd69e9d9579cf6c3b8035b7341d3bffee73bfa6aa8361264eb757449f56e",
+      "bytes": 11331,
+      "sha256": "19057a7aacff588d62a40a85fbfd0db4e8ac6e7ff7552616842d73adb46fda45",
       "kind": "text"
     },
     {
       "path": "mobile/src/main/java/com/pslink/mobile/LiveGameTranslator.kt",
       "tracked": true,
-      "bytes": 28911,
-      "sha256": "e30546bb3b56ce4f4f78bf57ebb225f7f6b32f7a19e8f635bf63a74f6f295829",
+      "bytes": 40510,
+      "sha256": "ab465b31bd634d9ddeb97925783452e63238da7f7e94a268f1322a210d630918",
+      "kind": "text"
+    },
+    {
+      "path": "mobile/src/main/java/com/pslink/mobile/LocalDialogueCorpusStore.kt",
+      "tracked": true,
+      "bytes": 11806,
+      "sha256": "0a6651aec057ecd9f344b3c2e76544f9c3dc12e52685a53c9354a294c8e3677f",
+      "kind": "text"
+    },
+    {
+      "path": "mobile/src/main/java/com/pslink/mobile/PlatformHubActivity.kt",
+      "tracked": true,
+      "bytes": 40190,
+      "sha256": "91b3dfc7523f0d3eee5a96444a395310edefa2a9f6317e245e990cf12083e0fe",
       "kind": "text"
     },
     {
@@ -754,15 +1031,36 @@
     {
       "path": "mobile/src/main/java/com/pslink/mobile/TranslationActivity.kt",
       "tracked": true,
-      "bytes": 25828,
-      "sha256": "101a0c1fb7a6dad8cd33bdb61c427d3ca1829bd53bf54f9e3908877bfcc1ab4b",
+      "bytes": 27673,
+      "sha256": "3961f01e3095e2949f431d5507ec89313623373b99fc4885671c7ec84ef30699",
       "kind": "text"
     },
     {
       "path": "mobile/src/main/java/com/pslink/mobile/TvSubtitleClient.kt",
       "tracked": true,
-      "bytes": 28216,
-      "sha256": "d37f47d37b467e1969c32fe7bbe1db5d773d590b8e00befadd87ae4399c613c5",
+      "bytes": 28809,
+      "sha256": "885be53691058bb2154ad622fe532214dfb2d0fdf6cf948d25e694911c342582",
+      "kind": "text"
+    },
+    {
+      "path": "mobile/src/main/java/com/pslink/mobile/XboxAuthManager.kt",
+      "tracked": true,
+      "bytes": 22283,
+      "sha256": "797988b0afaaf90cc9b2de7f9a82e593b1508e0fce976d1c28d649256c22ada6",
+      "kind": "text"
+    },
+    {
+      "path": "mobile/src/main/java/com/pslink/mobile/XboxNanoEngineProbeActivity.kt",
+      "tracked": true,
+      "bytes": 3785,
+      "sha256": "8c95539814dc59beacc3e908f7e11e75323b1ad16c61e9f154d964d985ced693",
+      "kind": "text"
+    },
+    {
+      "path": "mobile/src/main/java/com/pslink/mobile/XboxRemotePlayActivity.kt",
+      "tracked": true,
+      "bytes": 36816,
+      "sha256": "ce7d5ed814f9ccf933041af1e3a7135739f203f12b079dba7a3e9b5c66003683",
       "kind": "text"
     },
     {
@@ -773,38 +1071,80 @@
       "kind": "text"
     },
     {
+      "path": "mobile/src/main/java/com/pslink/mobile/capture/ChiakiPcmAacEncoder.kt",
+      "tracked": true,
+      "bytes": 7921,
+      "sha256": "bc29d85a628d002d37e54da0a8dc339a7471d77b589e789571a629bdaa21db39",
+      "kind": "text"
+    },
+    {
+      "path": "mobile/src/main/java/com/pslink/mobile/capture/ChiakiPcmHlsBridge.kt",
+      "tracked": true,
+      "bytes": 1690,
+      "sha256": "d63794440e7f688160f43697d0c80488eba58534cfe98c635fb7e5ada1495c86",
+      "kind": "text"
+    },
+    {
+      "path": "mobile/src/main/java/com/pslink/mobile/capture/HlsAccessUnitReorderBuffer.kt",
+      "tracked": true,
+      "bytes": 5787,
+      "sha256": "d1cffd04d4e2afc7cba9b6acadc732a0a1a5a6f010a995b9a52d056b76c7ef4d",
+      "kind": "text"
+    },
+    {
       "path": "mobile/src/main/java/com/pslink/mobile/capture/HlsTransportStreamPublisher.kt",
       "tracked": true,
-      "bytes": 14582,
-      "sha256": "0c424535d784a335cb109157ff5d789d20cf5788f5c61cf0e37c9933923f7e2f",
+      "bytes": 17138,
+      "sha256": "35709b3fb8ea4f431c1e0c4622274a4335f7db669e8ca01bbde6621397aeabb5",
+      "kind": "text"
+    },
+    {
+      "path": "mobile/src/main/java/com/pslink/mobile/capture/PcmPresentationTimeline.kt",
+      "tracked": true,
+      "bytes": 1265,
+      "sha256": "11ca5dda320ffb28b71ee929f0676bebf84bcac963800155c505fd6782972ab6",
       "kind": "text"
     },
     {
       "path": "mobile/src/main/java/com/pslink/mobile/capture/PhoneReceiverServer.kt",
       "tracked": true,
-      "bytes": 21954,
-      "sha256": "75f3def8ee4bbf5f233298655270f8a84f110e94585f20d8cd2ee399466dc171",
+      "bytes": 59167,
+      "sha256": "fda0aa96bf64b3923ab9579c25a4705e850fda839b47f2a9ec510c087bb80efa",
       "kind": "text"
     },
     {
       "path": "mobile/src/main/java/com/pslink/mobile/capture/ScreenRecordingService.kt",
       "tracked": true,
-      "bytes": 8489,
-      "sha256": "d9c1acecba70712d2c9926d3d1d4b3926cff6e6b62f3616823d8336577f5e6fb",
+      "bytes": 8560,
+      "sha256": "e3d5451b5fb29a949dd8cc0bff311578c47d3f9e260b8d6035fe0bde5c1ef6da",
       "kind": "text"
     },
     {
       "path": "mobile/src/main/java/com/pslink/mobile/capture/TvScreenStreamService.kt",
       "tracked": true,
-      "bytes": 18017,
-      "sha256": "240199423a93b5055176468ca28d83ebdd052904ec52717830ccc943d9e7d10a",
+      "bytes": 27621,
+      "sha256": "e1eb8d788e34230cd158397c9589dea4dcd67bcbc1cfdab7232516b3a0f10d76",
       "kind": "text"
     },
     {
       "path": "mobile/src/main/java/com/pslink/mobile/capture/VideoEditorActivity.kt",
       "tracked": true,
-      "bytes": 10607,
-      "sha256": "4b0f9b5eaa9d0b447308080716bc86746912ddef81e47054ed889cdf8959332d",
+      "bytes": 11527,
+      "sha256": "38af6916d3f282ff609655083c9cdb968a6552a933129e54a3a18ab579df803b",
+      "kind": "text"
+    },
+    {
+      "path": "mobile/src/main/java/com/xstreaming/nano/NanoMediaCodecHelper.java",
+      "tracked": true,
+      "bytes": 5156,
+      "sha256": "785d75074db3a11ee4401664e20bee0e3a2002bcd53d559cabfd34a9fc1c433e",
+      "kind": "text"
+    },
+    {
+      "path": "mobile/src/main/java/com/xstreaming/nano/NanoRustBridge.java",
+      "tracked": true,
+      "bytes": 43243,
+      "sha256": "8469c00367c1680e92c4f03586bedcaa13f385bcb91d0d18f36844f97eefc268",
       "kind": "text"
     },
     {
@@ -852,29 +1192,29 @@
     {
       "path": "mobile/src/main/res/layout/activity_pslink_video_editor.xml",
       "tracked": true,
-      "bytes": 4170,
-      "sha256": "bf1238442ddd65d63ed5dc42f6081650232323baa5f8d605d0376aede5316417",
+      "bytes": 4220,
+      "sha256": "75bd167883ed70b9db69736827dc684e12bd8b4df852a85782edd2c1104241ea",
       "kind": "text"
     },
     {
       "path": "mobile/src/main/res/layout/activity_translation.xml",
       "tracked": true,
-      "bytes": 15074,
-      "sha256": "a85d5479437e2242f26ebe9c68bf8e5af7c1777ed95ce0f5517075aae3f20128",
+      "bytes": 15216,
+      "sha256": "a049f7d2e4c97541ed49ee811e985b2898592d836836e69cd7eb9d415575bbd4",
       "kind": "text"
     },
     {
       "path": "mobile/src/main/res/layout/pslink_main_layout.xml",
       "tracked": true,
-      "bytes": 11944,
-      "sha256": "47d4f196ac5224b7b3fad0fcc0300157122a9c16e15a3c7e350fe758211a9c71",
+      "bytes": 11946,
+      "sha256": "fed9cd5166aa78295f8966b428b476e2aa7b6eeb5577b5abf877f318a62dd711",
       "kind": "text"
     },
     {
       "path": "mobile/src/main/res/values-ar/strings.xml",
       "tracked": true,
-      "bytes": 7257,
-      "sha256": "b2111f8c56c0fa09ab6612e2c2b5b3eea30ff4597672d7262985e393b5c3833c",
+      "bytes": 7261,
+      "sha256": "6036b42c5b31428ab9189f3ee32641f0200559c6775fb9ac48d1fa9a6c7f07e7",
       "kind": "text"
     },
     {
@@ -899,10 +1239,52 @@
       "kind": "text"
     },
     {
+      "path": "mobile/src/test/java/com/pslink/mobile/GameDialogueContextTest.kt",
+      "tracked": true,
+      "bytes": 1795,
+      "sha256": "6aaf064b5a5fb180da362053503396d72f42b98a191f219747636bbebf6ce264",
+      "kind": "text"
+    },
+    {
+      "path": "mobile/src/test/java/com/pslink/mobile/GameDialogueLexiconTest.kt",
+      "tracked": true,
+      "bytes": 2181,
+      "sha256": "713840cc9e175f152d0a1f5b3df705a037ad8939425e885b6dcaaff250f6eadf",
+      "kind": "text"
+    },
+    {
+      "path": "mobile/src/test/java/com/pslink/mobile/StreamingMonoResamplerTest.kt",
+      "tracked": true,
+      "bytes": 1896,
+      "sha256": "fb2c985b55d82414f99a3e8172a0b24396c7cc8eacae79dbac4497082891b829",
+      "kind": "text"
+    },
+    {
+      "path": "mobile/src/test/java/com/pslink/mobile/capture/HlsAacAdtsHeaderTest.kt",
+      "tracked": true,
+      "bytes": 1407,
+      "sha256": "2e99d82f1753e3b8274f75d22fdd11b204f0d30a6721a89d68e4b2ef0636866d",
+      "kind": "text"
+    },
+    {
+      "path": "mobile/src/test/java/com/pslink/mobile/capture/HlsAccessUnitReorderBufferTest.kt",
+      "tracked": true,
+      "bytes": 4338,
+      "sha256": "83c30e0c00d767bd32ad72a62486c029a1ec2513c288462ed66cf814d4bb6e77",
+      "kind": "text"
+    },
+    {
       "path": "mobile/src/test/java/com/pslink/mobile/capture/HlsTransportStreamPublisherTest.kt",
       "tracked": true,
-      "bytes": 10380,
-      "sha256": "e16fcd107a13bd81c43e25bb2d124ec4860516bb187e8983011b5cf6b1b75339",
+      "bytes": 14941,
+      "sha256": "78e7847508e53e0828e290ca55522adde9b927f44375eee949e4872690c5c528",
+      "kind": "text"
+    },
+    {
+      "path": "mobile/src/test/java/com/pslink/mobile/capture/PcmPresentationTimelineTest.kt",
+      "tracked": true,
+      "bytes": 1268,
+      "sha256": "bdc8fd40ec61edcda61fd13dae0f092f6f822b10ca7567bf106d000d37561e93",
       "kind": "text"
     },
     {
@@ -934,10 +1316,31 @@
       "kind": "binary"
     },
     {
+      "path": "models/ARA-MODEL-RELEASE-GATE.md",
+      "tracked": true,
+      "bytes": 1503,
+      "sha256": "5859d3aeb9a68c257cb0eba778e6d0ebf379ffc64400d39a35e1691947c21208",
+      "kind": "text"
+    },
+    {
+      "path": "models/AUDIO-DIALOGUE-MODEL.md",
+      "tracked": true,
+      "bytes": 1475,
+      "sha256": "97edbaad10bdf899ba6cde4815bdcbd809d7b4f829efe9bb4854dde3e9ed45cf",
+      "kind": "text"
+    },
+    {
       "path": "models/README.md",
       "tracked": true,
-      "bytes": 1177,
-      "sha256": "6e7a1737e349c427e5cdb82641217b69980e5d152a094e045bd612a4c39dd68d",
+      "bytes": 1794,
+      "sha256": "93a450e655b78da3510dd4034ce435318a731580deccd7a0d18aadf47c60f1ab",
+      "kind": "text"
+    },
+    {
+      "path": "opencode.jsonc",
+      "tracked": true,
+      "bytes": 798,
+      "sha256": "20e7592a7ad5d6f5e0211402810d8cbdf5c3b6b77fb9ed6e607793ad9884b68e",
       "kind": "text"
     },
     {
@@ -945,6 +1348,13 @@
       "tracked": true,
       "bytes": 5699,
       "sha256": "a29c0eaf1342fb0927f2d68f57ad278dbb02299fe6a6708b8ae4a72a23aeb69d",
+      "kind": "text"
+    },
+    {
+      "path": "platforms/browser-receiver-matrix.json",
+      "tracked": true,
+      "bytes": 3411,
+      "sha256": "8ce7369ecd46e58d20d548a0d9035a4f88789f7ee67f7061d442389818d948d3",
       "kind": "text"
     },
     {
@@ -957,64 +1367,78 @@
     {
       "path": "platforms/targets.json",
       "tracked": true,
-      "bytes": 14172,
-      "sha256": "c79ee5469f8625e25fd4f61e9235161cf2bf916a57cb508aa0d580614c395d58",
+      "bytes": 16244,
+      "sha256": "b6c0fe6b19c92b5af33c1745bff6596f2f5a16efe86996b3c0416482709efab2",
       "kind": "text"
     },
     {
       "path": "receivers/DEVICE-VALIDATION.md",
       "tracked": true,
-      "bytes": 5728,
-      "sha256": "b34934a51be6d689c8124a91bb510469748350a57376eaa27a397995e9c5547e",
+      "bytes": 7252,
+      "sha256": "50f0919fcb92b6a11c45b0c8949b68017555ab619fa4bb669382ebf509bf05f6",
       "kind": "text"
     },
     {
       "path": "receivers/README.md",
       "tracked": true,
-      "bytes": 7864,
-      "sha256": "f003d8c31ff52df64c409b0016db31706fc2af703382e212194ef570b040ab27",
+      "bytes": 12203,
+      "sha256": "2d5c46d94d3d44047e46fec5a7c827b3e09e67faf502555f171904ec2ccfafdd",
       "kind": "text"
     },
     {
       "path": "receivers/platform-tests/platform-app.test.js",
       "tracked": true,
-      "bytes": 13505,
-      "sha256": "35f1256f4bd79f01d03920176186c3cfb4146233f5ac67ef149e2178b4627d5e",
+      "bytes": 5110,
+      "sha256": "a5156cbd2193901e273296bad3786027bb352482b1cac45e711c6ce52818d1a4",
       "kind": "text"
     },
     {
       "path": "receivers/platform-tests/regression-tests/pairing-and-stream.test.js",
       "tracked": true,
-      "bytes": 17122,
-      "sha256": "ef05e7cf403678dce74077414928a35212cdf363108289a546189a2db9b0fb25",
+      "bytes": 17091,
+      "sha256": "2cfb76c070ee070104ac57f4f15eb5d0dde0acd878aa039737bb158279400791",
+      "kind": "text"
+    },
+    {
+      "path": "receivers/platform-tests/vidaa.test.js",
+      "tracked": true,
+      "bytes": 5212,
+      "sha256": "db0c87708f49235747d52c46aff4d884aae3caca0d88ea57ed1c5e84bcbdbc3e",
+      "kind": "text"
+    },
+    {
+      "path": "receivers/roku/SECURE-SETUP.md",
+      "tracked": true,
+      "bytes": 2512,
+      "sha256": "3cb0b33d170d20acd54edac79b972d271013d762f3e9915a0fc7e1d5d733a667",
       "kind": "text"
     },
     {
       "path": "receivers/roku/manifest",
       "tracked": true,
       "bytes": 66,
-      "sha256": "74ff3bdde49468a9c918997af3f9d91ba78214f43d28aa42c1e15dfb2d9b1522",
+      "sha256": "317474b88c7eb082d0a28b7b1a5d12dafbe1d1e57d4f4cbc9e3bf090342be0b0",
       "kind": "text"
     },
     {
       "path": "receivers/roku/source/MainScene.brs",
       "tracked": true,
-      "bytes": 4336,
-      "sha256": "ce454dc6cb7f871a0ea8126545bb9adab8bc1c3342475b1ed608ff7b1adfc614",
+      "bytes": 13094,
+      "sha256": "512e3a40641c2213df636e32b5e69b4fda9615801c307ede240d68bdfe05eb93",
       "kind": "text"
     },
     {
       "path": "receivers/roku/source/MainScene.xml",
       "tracked": true,
-      "bytes": 1004,
-      "sha256": "9a47cd6d0b604ab8827e18c7f7d1ce7ece78e779e6006e70025bd94750dc59cf",
+      "bytes": 1041,
+      "sha256": "987a08cbe24a8dc467bcc06028879987a775300d6921e684c7aa85ba5455b532",
       "kind": "text"
     },
     {
       "path": "receivers/roku/source/components/PairingTask.brs",
       "tracked": true,
-      "bytes": 4757,
-      "sha256": "f0560bf336a177fc8971cdd9ce1cc930d248a8c8ed8053803c7974e22cc17b10",
+      "bytes": 6651,
+      "sha256": "bf06ffa95bc12ede30b6bf839d92b559a742762514208626b0e67b8042aa022c",
       "kind": "text"
     },
     {
@@ -1027,8 +1451,8 @@
     {
       "path": "receivers/roku/source/components/SubtitlePollTask.brs",
       "tracked": true,
-      "bytes": 1481,
-      "sha256": "99aff56d3bfc5741297833614282767767c99526f36bd98d2dd3fc45b76d9cca",
+      "bytes": 3745,
+      "sha256": "f2bb95a13d228ca8e234bf9cadf387b5682c5813b5daf7ea8b5e1d4ac2753496",
       "kind": "text"
     },
     {
@@ -1041,8 +1465,8 @@
     {
       "path": "receivers/roku/source/main.brs",
       "tracked": true,
-      "bytes": 709,
-      "sha256": "90ab521ee220b1ccde8036bb8151dd619c5d6ebd5ef09b10590e3cf5c732c795",
+      "bytes": 1335,
+      "sha256": "77867d853887e5968638f03c400a8189b8cb08f450493f462141e9f9567be9dc",
       "kind": "text"
     },
     {
@@ -1055,22 +1479,22 @@
     {
       "path": "receivers/roku/tests/receiver_contract.test.py",
       "tracked": true,
-      "bytes": 1192,
-      "sha256": "8d1e3bed6998f2375989eb056afe396522da9faf1850592922d43a4670828ac8",
+      "bytes": 6362,
+      "sha256": "4471b24b1f21690436173300df5bec32654b75ed66280ed3d1c33aa633d87e86",
       "kind": "text"
     },
     {
       "path": "receivers/shared/pslink-spatial-captions.js",
       "tracked": true,
-      "bytes": 4732,
-      "sha256": "653907317a5095c4155f24851a847364790b6a7ef290770280ff6140b48d3d48",
+      "bytes": 7652,
+      "sha256": "b5ed12ad8c09493f870933e88e78f691a5871526bb81758370b3b63dfbabe02a",
       "kind": "text"
     },
     {
       "path": "receivers/shared/tests/spatial-captions.test.js",
       "tracked": true,
-      "bytes": 2746,
-      "sha256": "fe9df38c2303af13685682fa6c34f11f187a5588501d8db6f68a99f04afdf415",
+      "bytes": 3546,
+      "sha256": "dcce22bff344ac231b1a1ad1786af2b5f5f30a61dcdf9d63548f870960348ac5",
       "kind": "text"
     },
     {
@@ -1083,57 +1507,64 @@
     {
       "path": "receivers/tizen/README.md",
       "tracked": true,
-      "bytes": 1936,
-      "sha256": "4aefce1526f9838b97be611a6c1619bd3e9bfd09cae14b1c4a42c70ebd6b5c66",
+      "bytes": 882,
+      "sha256": "27775e9323ed6f2b6ba579cde3586791d2411a929ebe079309e839fbe29778cf",
       "kind": "text"
     },
     {
-      "path": "receivers/tizen/app.css",
+      "path": "receivers/tizen/SAMSUNG_SIGNING.md",
       "tracked": true,
-      "bytes": 3169,
-      "sha256": "15cbd1240527a7d5f1be110a4b62a90e7a601283ba070a6f2edc950f65cf69cf",
+      "bytes": 7359,
+      "sha256": "7dd45e45d41ad4596c8ce91c51b66ee2f9da1abe0355ea4116889cddb089e86a",
       "kind": "text"
     },
     {
       "path": "receivers/tizen/app.js",
       "tracked": true,
-      "bytes": 5004,
-      "sha256": "422d72c66f76aee1264f3cf34e94925df8215b48298e3e99790fbeaef189c9ab",
+      "bytes": 55008,
+      "sha256": "be6fae87fe49ac8a5d6497f48e2d5f53d4c561c6dce986e2a0af2ff0f47fccb8",
       "kind": "text"
     },
     {
       "path": "receivers/tizen/config.xml",
       "tracked": true,
-      "bytes": 972,
-      "sha256": "181a03e324b70dbc25a847390297a0ff2768e8ac96e3bd128a1df4afb678dce1",
+      "bytes": 1275,
+      "sha256": "d9f2b0c189482d3833a5968f4869f9eeaf911830d045a90aa5495ae8fc292859",
       "kind": "text"
+    },
+    {
+      "path": "receivers/tizen/icon.png",
+      "tracked": true,
+      "bytes": 24030,
+      "sha256": "f7a70d9cdd3761e88aa44d7db236bcbb5a43042235ae415f170a60076c319060",
+      "kind": "binary"
     },
     {
       "path": "receivers/tizen/index.html",
       "tracked": true,
-      "bytes": 2490,
-      "sha256": "a0e2901b440efbfd56f22ba073c29a8b849d9407d897c082d95270aa17eb79ff",
+      "bytes": 2857,
+      "sha256": "7a96b0268eaed8d6036bb5395ef7278e211aba254b63e90e404094611ee18ff3",
       "kind": "text"
     },
     {
-      "path": "receivers/tizen/media-player.js",
+      "path": "receivers/tizen/shared/pslink-spatial-captions.js",
       "tracked": true,
-      "bytes": 5071,
-      "sha256": "7e8ef8f94165c3ddec2036c1286602ccde7a7cacdcf0f3d182cb5f95d9eee8af",
+      "bytes": 7652,
+      "sha256": "b5ed12ad8c09493f870933e88e78f691a5871526bb81758370b3b63dfbabe02a",
       "kind": "text"
     },
     {
-      "path": "receivers/tizen/pslink-client.js",
+      "path": "receivers/tizen/shared/tv-remote.js",
       "tracked": true,
-      "bytes": 14987,
-      "sha256": "9e86bded29639bd1017bc34313c15c91313d154898fea9ed93efbdcca52f4591",
+      "bytes": 2636,
+      "sha256": "fc7449455ffdf7afadb927f945c5193de6b6c00abb423ba169f9cc6bcbf103b9",
       "kind": "text"
     },
     {
       "path": "receivers/tizen/tests/receiver.test.js",
       "tracked": true,
-      "bytes": 2774,
-      "sha256": "343939930075a276e6de9446ea80a6ee78d516265645862cd6e0de1964daac0d",
+      "bytes": 3663,
+      "sha256": "0c8f5555bd62ace2219b6d244ee95179f6ba272d607b59b450a4cf17163bd3a3",
       "kind": "text"
     },
     {
@@ -1153,36 +1584,36 @@
     {
       "path": "receivers/web/README.md",
       "tracked": true,
-      "bytes": 1213,
-      "sha256": "9727ba34baf7c39fd2a8129b3cc917a29bcf89c3f981e52641d368045edb8c57",
+      "bytes": 3454,
+      "sha256": "446fbc925c98378f330c28dccca65e3087de9c86af5d7fe9baed62fae3760fc8",
       "kind": "text"
     },
     {
       "path": "receivers/web/app.css",
       "tracked": true,
-      "bytes": 1571,
-      "sha256": "2dac743cce27061f033d00c126743603aa42445624dd6ca6b0d091c8a6b72dfc",
+      "bytes": 2438,
+      "sha256": "07954343e31bdb9a84c5ec2d72fbf6a78522a915f3e350e7b38e565fd0250e7d",
       "kind": "text"
     },
     {
       "path": "receivers/web/app.js",
       "tracked": true,
-      "bytes": 3998,
-      "sha256": "fb5604c9feba1c57714ac36ad2ce3015225a8a08427ee87ac35a113ebbd0cf48",
+      "bytes": 11130,
+      "sha256": "41a0e9352a017a1b59329b8fcb0b847486e8a29e8090a6fbe7204b281a1c9a60",
       "kind": "text"
     },
     {
       "path": "receivers/web/index.html",
       "tracked": true,
-      "bytes": 2433,
-      "sha256": "877b21c720ca4fd7ab709df5f2575e10badd6f5407d6593993f8db2997371cd7",
+      "bytes": 3219,
+      "sha256": "33bac145a805182e3bc66cd2fd406f5eeca63eb2ca0bec7b4e5554368a84ee13",
       "kind": "text"
     },
     {
       "path": "receivers/web/media-player.js",
       "tracked": true,
-      "bytes": 4240,
-      "sha256": "dd6cc0864ebacad2756d2499ba52275dd5b058e79b097cfbc852f572c616d8ad",
+      "bytes": 6737,
+      "sha256": "640f4ac43c3c265bb2ab88800c510caa83511e9b42f686ebc692e63148e39c95",
       "kind": "text"
     },
     {
@@ -1193,10 +1624,38 @@
       "kind": "text"
     },
     {
+      "path": "receivers/web/receiver-capabilities.js",
+      "tracked": true,
+      "bytes": 4212,
+      "sha256": "76c0e0e26a911fb7fb7e9fa91aa6c135b0fb8761b6a13c06cca39d63c5af3f33",
+      "kind": "text"
+    },
+    {
+      "path": "receivers/web/tests/app-lifecycle.test.js",
+      "tracked": true,
+      "bytes": 7702,
+      "sha256": "3c494ba2afeafdf0d84d644e55f998932f0501f5034a4f7e88839e53ffedb208",
+      "kind": "text"
+    },
+    {
+      "path": "receivers/web/tests/capabilities.test.js",
+      "tracked": true,
+      "bytes": 1999,
+      "sha256": "64ad0063ec92eb94e59ea051b2157e0044aca43a82d1caed1b0c430754deaec1",
+      "kind": "text"
+    },
+    {
       "path": "receivers/web/tests/hls-integration.test.js",
       "tracked": true,
-      "bytes": 3091,
-      "sha256": "bee0f758becd360b973fd29cd142947e576d6c973d784de35fde3b445173d708",
+      "bytes": 6273,
+      "sha256": "107c6ade9bdd8fbe5b03c35b7d0dd986a9d1113fb7a83f6627fd742bd81a2540",
+      "kind": "text"
+    },
+    {
+      "path": "receivers/web/tests/local-hosted-contract.test.js",
+      "tracked": true,
+      "bytes": 4475,
+      "sha256": "a19d7a73893c659cfc0fa01111349885b910577d0597632b556689ea8213eec3",
       "kind": "text"
     },
     {
@@ -1214,6 +1673,13 @@
       "kind": "text"
     },
     {
+      "path": "receivers/web/tests/unified-browser-contract.test.js",
+      "tracked": true,
+      "bytes": 2823,
+      "sha256": "f2cc424163a6f4fa6ed213fb448e83149f42ec321bd75deb263a7231f3fffd98",
+      "kind": "text"
+    },
+    {
       "path": "receivers/web/vendor/hls.min.js",
       "tracked": true,
       "bytes": 413181,
@@ -1223,57 +1689,71 @@
     {
       "path": "receivers/webos/README.md",
       "tracked": true,
-      "bytes": 1903,
-      "sha256": "32a2d842f7cf42cb091317d9a264d1e899ee10c8f1935fa031b4d29a68a87035",
-      "kind": "text"
-    },
-    {
-      "path": "receivers/webos/app.css",
-      "tracked": true,
-      "bytes": 3169,
-      "sha256": "15cbd1240527a7d5f1be110a4b62a90e7a601283ba070a6f2edc950f65cf69cf",
+      "bytes": 877,
+      "sha256": "ea545a34be610ceeb5ced83dd3dd476031844e7b67b2c178edacc069fc6d7f26",
       "kind": "text"
     },
     {
       "path": "receivers/webos/app.js",
       "tracked": true,
-      "bytes": 5008,
-      "sha256": "a2f9d05c1fbbca1356c31500231b7ce8590e41adde5ed05eeaf63fefa51266fa",
+      "bytes": 55008,
+      "sha256": "8815de64ed2bacdae25b9a363dd3f068a7897f5bb1b9642f92a45bea2f16ca91",
       "kind": "text"
     },
     {
       "path": "receivers/webos/appinfo.json",
       "tracked": true,
-      "bytes": 200,
-      "sha256": "d40e690ffe8257b614f5e6ef88b6aca5e31b486902305ba08b7f1b13b62b5e4f",
+      "bytes": 395,
+      "sha256": "198b964348fb086e4ecec6460ff54e87847a8119da9fe185975932e83b1a3b1f",
       "kind": "text"
+    },
+    {
+      "path": "receivers/webos/icon.png",
+      "tracked": true,
+      "bytes": 10834,
+      "sha256": "56afeb2e73577405d313eb034e6796d20eb36f2bf4a91a086ae92ae37e156195",
+      "kind": "binary"
     },
     {
       "path": "receivers/webos/index.html",
       "tracked": true,
-      "bytes": 2366,
-      "sha256": "f7d451b2a95919c0e266a8417e1aab7e97511cb720be28b89c4aed2532a37018",
+      "bytes": 2797,
+      "sha256": "c04747e144be924277ba0bad141bf8dd63b907d2f98aaf3c102775957ec962ff",
       "kind": "text"
     },
     {
-      "path": "receivers/webos/media-player.js",
+      "path": "receivers/webos/largeicon.png",
       "tracked": true,
-      "bytes": 5071,
-      "sha256": "7e8ef8f94165c3ddec2036c1286602ccde7a7cacdcf0f3d182cb5f95d9eee8af",
+      "bytes": 2688,
+      "sha256": "142b1deb47e1b029b7971ff3179aabcc72a453659d363d33888a57bf24733fc6",
+      "kind": "binary"
+    },
+    {
+      "path": "receivers/webos/shared/pslink-spatial-captions.js",
+      "tracked": true,
+      "bytes": 7652,
+      "sha256": "b5ed12ad8c09493f870933e88e78f691a5871526bb81758370b3b63dfbabe02a",
       "kind": "text"
     },
     {
-      "path": "receivers/webos/pslink-client.js",
+      "path": "receivers/webos/shared/tv-remote.js",
       "tracked": true,
-      "bytes": 14987,
-      "sha256": "3cb4600efdd33ac88cce892c2969d12185cbad7e5007fc86a0ec3915d9c4171c",
+      "bytes": 2636,
+      "sha256": "fc7449455ffdf7afadb927f945c5193de6b6c00abb423ba169f9cc6bcbf103b9",
+      "kind": "text"
+    },
+    {
+      "path": "receivers/webos/tests/back-button.test.js",
+      "tracked": true,
+      "bytes": 732,
+      "sha256": "184c5240b0ea3bfa2456611f22947955217658c13be662929b9ce5a776c57275",
       "kind": "text"
     },
     {
       "path": "receivers/webos/tests/receiver.test.js",
       "tracked": true,
-      "bytes": 2553,
-      "sha256": "70c7e687444bf192c4b67dec71280d60242dfca49b47fe49d4e486a03e5fd17f",
+      "bytes": 4773,
+      "sha256": "7fc455cfbc57c3dcb1147987c3d558718e4f9805636612fc2c6329a5731b2346",
       "kind": "text"
     },
     {
@@ -1293,8 +1773,8 @@
     {
       "path": "receivers/xbox-edge/README.md",
       "tracked": true,
-      "bytes": 2706,
-      "sha256": "f2f83827302fd5a2418a9c8486f111a43115ead44bae4dae1d68e635ce0a2ae7",
+      "bytes": 3471,
+      "sha256": "4f658755eca92162872bb73f5b8a7889c89ef1da16799adfde0af7a9c70c9421",
       "kind": "text"
     },
     {
@@ -1307,8 +1787,8 @@
     {
       "path": "receivers/xbox-edge/app.js",
       "tracked": true,
-      "bytes": 3140,
-      "sha256": "ec855f8a8895a8d3e540547cce49fb4892606a80a4f4473101327191a42162ed",
+      "bytes": 9810,
+      "sha256": "4445c59b3c6e074367b869d69be40ba13f7e6f7370db23aea608156d798db376",
       "kind": "text"
     },
     {
@@ -1328,15 +1808,22 @@
     {
       "path": "receivers/xbox-edge/index.html",
       "tracked": true,
-      "bytes": 1452,
-      "sha256": "1d1f39087395ed7267f694d6bcdd83df33966367a2946afc68220dd7ad190d42",
+      "bytes": 1515,
+      "sha256": "66ddd8e6b65f63f9aa98008b1a63e72afa6f61ddc59ee8b96ef83e88ba918ec3",
       "kind": "text"
     },
     {
       "path": "receivers/xbox-edge/pslink-client.js",
       "tracked": true,
-      "bytes": 14991,
-      "sha256": "58b18168b3a3feb8690ddd46b6d07bcdd8568dd5b6a7177c424343d827af27ee",
+      "bytes": 15248,
+      "sha256": "1f895c3d6fd984ffa0d84b47aa09f1f25d1f02cc8bbf16b0df86ae26e92dc98a",
+      "kind": "text"
+    },
+    {
+      "path": "receivers/xbox-edge/tests/app-lifecycle.test.js",
+      "tracked": true,
+      "bytes": 6040,
+      "sha256": "ef573b31f000368f90443a28008d889906c8c65f9af0353b7738f0c8b3a78fb1",
       "kind": "text"
     },
     {
@@ -1363,8 +1850,8 @@
     {
       "path": "scripts-04-media-callpath-audit.sh",
       "tracked": true,
-      "bytes": 15406,
-      "sha256": "9099c2dca7c411b24cc9e0b0603aac69e4fd308556803161f40fce259b447310",
+      "bytes": 15580,
+      "sha256": "aae745722864057d8399d388018cea8d363b596b58b3c3da5175f9804a138b4c",
       "kind": "text"
     },
     {
@@ -1391,8 +1878,8 @@
     {
       "path": "scripts/05-platform-readiness-audit.sh",
       "tracked": true,
-      "bytes": 3420,
-      "sha256": "11a377229bc167b20282ca9fbd936d692db9e502002231252d841f912bead671",
+      "bytes": 3660,
+      "sha256": "7a5197090f2650942bc8d2d931d6e948a9ce55f74d705b55743a9cde82fbbae5",
       "kind": "text"
     },
     {
@@ -1447,8 +1934,8 @@
     {
       "path": "scripts/bootstrap.sh",
       "tracked": true,
-      "bytes": 1892,
-      "sha256": "db9a19d3c6b4246ffb2c21156aacdfa16214999466723c4bbe29057c40718432",
+      "bytes": 2883,
+      "sha256": "9d13ef233ec82f4408ee9ca1b4609979336768f6dba972d430a68e4b74c9e6ce",
       "kind": "text"
     },
     {
@@ -1459,31 +1946,94 @@
       "kind": "text"
     },
     {
+      "path": "scripts/build_roku_package.sh",
+      "tracked": true,
+      "bytes": 1819,
+      "sha256": "ba126c05ef21d86dcf7b030f705e2dd1c2b2874fd856f32cf8c90aaa4e58d036",
+      "kind": "text"
+    },
+    {
+      "path": "scripts/build_tizen_wgt.sh",
+      "tracked": true,
+      "bytes": 21280,
+      "sha256": "1cd84c16ef3dc490ccd208d789dd36301088fc975efaabc3da67f8b5908caca0",
+      "kind": "text"
+    },
+    {
       "path": "scripts/check-platform-regressions.sh",
       "tracked": true,
-      "bytes": 3540,
-      "sha256": "9ad62fb5eeb5d402bb0d3b634ff5746f049e51333884f3c8e9f4e96bcbbd2fb7",
+      "bytes": 3740,
+      "sha256": "28e280ffe9e6ebe92ed40bd5628cef921435bd7edad0dc8977d77466aede58d8",
       "kind": "text"
     },
     {
       "path": "scripts/check-ps5-wiring.sh",
       "tracked": true,
-      "bytes": 8554,
-      "sha256": "91858b465de83b707ad046d3b919389d0bdebcbe465e881936ca2638b7c89e7d",
+      "bytes": 12596,
+      "sha256": "356f11dbcf4261111442709a2a2949ef75b82bd18363e1d818c70da9c42e97de",
       "kind": "text"
     },
     {
       "path": "scripts/check-pslink-features.sh",
       "tracked": true,
-      "bytes": 9644,
-      "sha256": "4fe0cb621445566c6a04303e3f5019c114f5c1bac383632c414ea017b93c2a29",
+      "bytes": 19959,
+      "sha256": "fec2ff1eadd0709ad4d751dd5f590460f6ba69015c31c03649ee14527875d749",
       "kind": "text"
     },
     {
       "path": "scripts/check-source.sh",
       "tracked": true,
-      "bytes": 1454,
-      "sha256": "267816ded9915fb5cc3ddb644456d6782f900cec30d82444acab2029c3da862f",
+      "bytes": 3980,
+      "sha256": "8af6cc4e469ed81bb080b7c60d05c55d4163f83347f56829b6a0860f395afaaf",
+      "kind": "text"
+    },
+    {
+      "path": "scripts/check-unified-browser-receiver.sh",
+      "tracked": true,
+      "bytes": 1198,
+      "sha256": "f013537e6fe952006a5d5a60d03aad13df2967b2bc8ce37476c1258b1af81ae6",
+      "kind": "text"
+    },
+    {
+      "path": "scripts/check-xbox-native-poc.sh",
+      "tracked": true,
+      "bytes": 3051,
+      "sha256": "e72338d9b78003cbb725cfcddefed902b16e7f283ea58d19521dfec96a99c723",
+      "kind": "text"
+    },
+    {
+      "path": "scripts/check-xbox-remote-play.sh",
+      "tracked": true,
+      "bytes": 2014,
+      "sha256": "91a5eaeb78a7c5d80e01fed7cc42efcc1cd24a31e075c4506c34e5dd8d284973",
+      "kind": "text"
+    },
+    {
+      "path": "scripts/fix_chiaki_cleanup_anchor.py",
+      "tracked": true,
+      "bytes": 7463,
+      "sha256": "bc36586c7e2f52a620a9b4897e330a696d152f3d8c9f4847cc07cbcb9314a8ec",
+      "kind": "text"
+    },
+    {
+      "path": "scripts/fix_chiaki_hls_audio_timestamps.py",
+      "tracked": true,
+      "bytes": 8618,
+      "sha256": "0f44a10661b894ac1559d6ecbdacaf8a58dfe838c40ef544653e3867d700ed01",
+      "kind": "text"
+    },
+    {
+      "path": "scripts/fix_chiaki_room_converters_visibility.py",
+      "tracked": true,
+      "bytes": 2462,
+      "sha256": "8fc9265722950a61d999913c46aa2a5bb66c26736fd975cce0b755265c13ecbb",
+      "kind": "text"
+    },
+    {
+      "path": "scripts/fix_chiaki_room_dao_reserved_method.py",
+      "tracked": true,
+      "bytes": 4299,
+      "sha256": "8bdfa569cfb69c868946325645c3ecae402bf34c15edc9bffe0343d0ffa684f6",
       "kind": "text"
     },
     {
@@ -1494,52 +2044,80 @@
       "kind": "text"
     },
     {
+      "path": "scripts/prepare_pslink_audio_dialogue.py",
+      "tracked": true,
+      "bytes": 29653,
+      "sha256": "1caa1b5d8aa30124e6454502f54c8611a2f4221124e61fa649082dac88aa0ff4",
+      "kind": "text"
+    },
+    {
       "path": "scripts/prepare_pslink_audio_recording.py",
       "tracked": true,
-      "bytes": 33859,
-      "sha256": "68948a8fa1db7fd160a6f775cf378ab36f4183704d8fb30e9af70134274cab60",
+      "bytes": 35865,
+      "sha256": "b65fe083f3ef2f8fd912157e28614c46b781767dab7069a932a0bef69eec99d1",
       "kind": "text"
     },
     {
       "path": "scripts/prepare_pslink_complete_fix.py",
       "tracked": true,
-      "bytes": 43540,
-      "sha256": "d9b37f39dd2808d29d273e1c183603ecaeb1c66cc55feef636d70094dabcbb66",
+      "bytes": 47481,
+      "sha256": "0521d5017ce9b7f427697ee020fcdda571027a0b5bc29a1c9e0f83836fdd0e8b",
+      "kind": "text"
+    },
+    {
+      "path": "scripts/prepare_pslink_gameplay_experience.py",
+      "tracked": true,
+      "bytes": 64081,
+      "sha256": "8bc8c792124f322add5c1ee4fcd3fc80023dfd45360ab8069bd1c6f4ba782c44",
+      "kind": "text"
+    },
+    {
+      "path": "scripts/prepare_pslink_live_captions.py",
+      "tracked": true,
+      "bytes": 90002,
+      "sha256": "d79d3bcba0d2f377b718a2291f8646fd27b84b518b773865a3d0263e2d24c4c5",
       "kind": "text"
     },
     {
       "path": "scripts/prepare_pslink_live_tv_streaming.py",
       "tracked": true,
-      "bytes": 98934,
-      "sha256": "4338daf09e66f752bae1f791a631f1444c236bd688de05f03562a314c7cc7845",
+      "bytes": 117458,
+      "sha256": "14185b27bc84f8025f8e6da1327ad59045cee49420aaabecdae2cfbf002676fa",
       "kind": "text"
     },
     {
       "path": "scripts/prepare_pslink_stream_recording.py",
       "tracked": true,
-      "bytes": 40094,
-      "sha256": "8329979c613bb918bbf5243828b54f1861aae1292f8ce95cbed2b96681e4d1d5",
+      "bytes": 40399,
+      "sha256": "676828bf3882a5d6b58c7f2c5b19747a1eac6c50ed71870edf9f87ff4294f83f",
+      "kind": "text"
+    },
+    {
+      "path": "scripts/prepare_pslink_translation_mode_session.py",
+      "tracked": true,
+      "bytes": 21191,
+      "sha256": "467bec7d47b3a32ba6d845068997edbfc5933374d80e50f7ccf1d95dabfb87db",
       "kind": "text"
     },
     {
       "path": "scripts/prepare_pslink_upstream.py",
       "tracked": true,
-      "bytes": 22519,
-      "sha256": "23a17d70ba440aa635244ec3f6fa1c0f26a93d7d47c286d5499ae2faf51e9102",
+      "bytes": 24971,
+      "sha256": "8c4c7ed130c7711ab1d8bdf418643d30a1acb819c02164a8e831b7b7d37fc3d8",
       "kind": "text"
     },
     {
       "path": "scripts/prepare_upstream.py",
       "tracked": true,
-      "bytes": 15683,
-      "sha256": "90bf31580f278a53aa88b6700b13de3fc81e5fafb291a6a7552fb9d8f2da1cc9",
+      "bytes": 22591,
+      "sha256": "3f7a3d34326db86e9f91263e7c4654686e2e257af5a4833141d560257d71a52f",
       "kind": "text"
     },
     {
       "path": "scripts/pslink_full_audit.py",
       "tracked": true,
-      "bytes": 25301,
-      "sha256": "b91daf38d94e42c26428970649f5bdc2ea26166332e169cc52977efcd5799a49",
+      "bytes": 25617,
+      "sha256": "c7da60efc07fae045e44f32e3495e7fed0036dc5dff15af99ed172752b046775",
       "kind": "text"
     },
     {
@@ -1566,8 +2144,8 @@
     {
       "path": "scripts/validate_package.py",
       "tracked": true,
-      "bytes": 7044,
-      "sha256": "2cded677f9dccdbee76cde774b6398d64c3c85a0d7914c9176418db163d9e937",
+      "bytes": 9686,
+      "sha256": "a46335206a4c70e6ed1d050b143a74590a7723ec0add89ad538771c1728a48c1",
       "kind": "text"
     },
     {
@@ -1578,10 +2156,38 @@
       "kind": "text"
     },
     {
+      "path": "scripts/validate_roku_package.py",
+      "tracked": true,
+      "bytes": 6751,
+      "sha256": "72b907e0e565aed2bc914c2c018957c6d0a79676c06046042796190df0ac9445",
+      "kind": "text"
+    },
+    {
+      "path": "scripts/validate_tizen_ci.py",
+      "tracked": true,
+      "bytes": 1778,
+      "sha256": "333b6291a43e452a8155aae069f38deec082eb1957c4b4d9122e2eca13cb3adc",
+      "kind": "text"
+    },
+    {
+      "path": "scripts/validate_tizen_wgt.py",
+      "tracked": true,
+      "bytes": 4329,
+      "sha256": "9735f7876aac9776946845c60642b38d4caf418d617447531a4a8a87023d3c34",
+      "kind": "text"
+    },
+    {
+      "path": "scripts/validate_webos_app.py",
+      "tracked": true,
+      "bytes": 4645,
+      "sha256": "dcae0688f441affb01290574c1e481a47ed294b71f2932ed725fed4ee3bf6a88",
+      "kind": "text"
+    },
+    {
       "path": "scripts/verify-apk.sh",
       "tracked": true,
-      "bytes": 1356,
-      "sha256": "5423f4573ab5dcb5bc9f0bb66ef08cf7e4cda3c9c780ec658cfc3bfbc75221c7",
+      "bytes": 1930,
+      "sha256": "0c34cf472e8f453ec7231c1b198e981f6612c4d530976f8201d9f1519948ddc1",
       "kind": "text"
     },
     {
@@ -1606,6 +2212,13 @@
       "kind": "text"
     },
     {
+      "path": "tests/test_android_launcher_smoke_contract.py",
+      "tracked": true,
+      "bytes": 3898,
+      "sha256": "0197d73f498b1990ace014054f2a22e572ebfed28ee85daf685bc8800c46e7b5",
+      "kind": "text"
+    },
+    {
       "path": "tests/test_arabic_ocr.py",
       "tracked": true,
       "bytes": 1823,
@@ -1613,24 +2226,381 @@
       "kind": "text"
     },
     {
+      "path": "tests/test_hls_audio_repair_contracts.py",
+      "tracked": true,
+      "bytes": 9904,
+      "sha256": "f927fe21cbc5be5d48c1a15e5e57e03da5310d4512da62b5b38c56da0cd2857a",
+      "kind": "text"
+    },
+    {
+      "path": "tests/test_pslink_android_compile_contract.py",
+      "tracked": true,
+      "bytes": 18734,
+      "sha256": "5c1dd7e9b31842506299eb9f3e7dab727a9ca3292d8a4cef77bd37658e557eb3",
+      "kind": "text"
+    },
+    {
+      "path": "tests/test_pslink_arabic_ocr_license.py",
+      "tracked": true,
+      "bytes": 2266,
+      "sha256": "feff0a5464812582b67465ad9861d597ccc654e9c0907e729725a5123a8ef8c5",
+      "kind": "text"
+    },
+    {
+      "path": "tests/test_pslink_audio_caption_repair.py",
+      "tracked": true,
+      "bytes": 4822,
+      "sha256": "3f83602956443c273f72edf78905d519bf15ad6e9312b299eeb956980a3b04e0",
+      "kind": "text"
+    },
+    {
+      "path": "tests/test_pslink_audio_dialogue_contract.py",
+      "tracked": true,
+      "bytes": 9927,
+      "sha256": "2f9c16c6ee34aa82db5d394f619651979a0ca8defe9800c785b62c54d15ce4b0",
+      "kind": "text"
+    },
+    {
+      "path": "tests/test_pslink_audio_dialogue_restart_and_model_lock.py",
+      "tracked": true,
+      "bytes": 1836,
+      "sha256": "d9bc370f096e2be4b2c525ad93aafbcdb5a3482605ab624ad21dc6d45a30f0e2",
+      "kind": "text"
+    },
+    {
+      "path": "tests/test_pslink_audio_dialogue_runtime_repair.py",
+      "tracked": true,
+      "bytes": 3832,
+      "sha256": "dbea06b2b41a0e8ca475417750de8d2815ad1926c44dd31e97a9be06710fce0a",
+      "kind": "text"
+    },
+    {
+      "path": "tests/test_pslink_audio_model_preloader_contract.py",
+      "tracked": true,
+      "bytes": 2235,
+      "sha256": "46853f9b0666c9e0cae31fd2ad8fe068ca5b0c841f4cbd309413a76368b8a7ce",
+      "kind": "text"
+    },
+    {
+      "path": "tests/test_pslink_audio_recording_bridge.py",
+      "tracked": true,
+      "bytes": 4095,
+      "sha256": "e868ef2f02ef7e3764391034498f88ef0cca44a113e74fa10ce1bdba49486ef8",
+      "kind": "text"
+    },
+    {
+      "path": "tests/test_pslink_audio_track_recovery.py",
+      "tracked": true,
+      "bytes": 1985,
+      "sha256": "0807fe4f7893a0937de7fa8cb8db7abdfb2b259362e6764d0d5f5e6f915e59b6",
+      "kind": "text"
+    },
+    {
+      "path": "tests/test_pslink_audio_track_recovery_all_receivers.py",
+      "tracked": true,
+      "bytes": 2941,
+      "sha256": "5089a1e62b67419a5770107d85fbb39bd52226397cc2082dfc374033d6744ce5",
+      "kind": "text"
+    },
+    {
       "path": "tests/test_pslink_audit_contracts.py",
       "tracked": true,
-      "bytes": 10475,
-      "sha256": "a03288a201fb38eff828f47cb8999f168e22658cdd4eee6722e684ea587610fc",
+      "bytes": 10802,
+      "sha256": "9fb2d05e37d7f836f63ec51d0b98285e6458f57a123f31f5e2e3b5b03ebf3c69",
+      "kind": "text"
+    },
+    {
+      "path": "tests/test_pslink_caption_overlay_repair.py",
+      "tracked": true,
+      "bytes": 7296,
+      "sha256": "27a91849f18e1524fce48efb4fb4154dd4983b8d3822433b6cefaaeb7f95784c",
+      "kind": "text"
+    },
+    {
+      "path": "tests/test_pslink_cinematic_audio_captions.py",
+      "tracked": true,
+      "bytes": 10560,
+      "sha256": "c135ba1d48182db11d0f645be199bbeb5024c695bd5506a3517e92bc884a84db",
+      "kind": "text"
+    },
+    {
+      "path": "tests/test_pslink_gameplay_translation_mode_ci_gate.py",
+      "tracked": true,
+      "bytes": 1095,
+      "sha256": "2cf4896950a59857ad561cf2fd8a84735afe556922f6f4c632f06ed7ffb9113c",
+      "kind": "text"
+    },
+    {
+      "path": "tests/test_pslink_live_audio_complete_repair.py",
+      "tracked": true,
+      "bytes": 1894,
+      "sha256": "52c5b688ba3735f23d6108bb1f2416a217a1ee7153460da55155e8c64d465a99",
+      "kind": "text"
+    },
+    {
+      "path": "tests/test_pslink_live_caption_bootstrap.py",
+      "tracked": true,
+      "bytes": 3307,
+      "sha256": "064041c462df68ee80f761a3558030a700cd47bfaaf852396ce02eb6f1e8ad79",
+      "kind": "text"
+    },
+    {
+      "path": "tests/test_pslink_live_caption_pipeline.py",
+      "tracked": true,
+      "bytes": 3863,
+      "sha256": "7ee881ee75e117d9f1915a101ffb93f90736a9d2e8ad89ac1bbf9aaa1263d9da",
+      "kind": "text"
+    },
+    {
+      "path": "tests/test_pslink_local_dialogue_context_contract.py",
+      "tracked": true,
+      "bytes": 2298,
+      "sha256": "99e887327695b19aa8815d699b58671a44ac0c7136c7517dbeebaa6787774335",
+      "kind": "text"
+    },
+    {
+      "path": "tests/test_pslink_native_audio_callback_guard.py",
+      "tracked": true,
+      "bytes": 3604,
+      "sha256": "96f352cee9d02e8a768f39cee44895f76135de68cfbee5dd79d3ec079750898c",
+      "kind": "text"
+    },
+    {
+      "path": "tests/test_pslink_native_recorder_cleanup.py",
+      "tracked": true,
+      "bytes": 2626,
+      "sha256": "27ba7d9db714a45d21b87a1bf50b91bfe3740761dfccf12fdffcd6cdca78b01d",
+      "kind": "text"
+    },
+    {
+      "path": "tests/test_pslink_screen_stream_failure_recovery.py",
+      "tracked": true,
+      "bytes": 3481,
+      "sha256": "0d16a82e4b8a3cf0ce806ec98c7321d6cd80531bd48fdc6522db0d4bb94315c1",
+      "kind": "text"
+    },
+    {
+      "path": "tests/test_pslink_touch_controls_design.py",
+      "tracked": true,
+      "bytes": 1455,
+      "sha256": "785a54c705959efd13b2e21454fc9269ddc09fabb3c2223443120ac6a12186ac",
+      "kind": "text"
+    },
+    {
+      "path": "tests/test_pslink_translation_mode_session_contract.py",
+      "tracked": true,
+      "bytes": 8094,
+      "sha256": "2c25fd2dbb50f36de4fd9c5150153cc8b397fd5017a971251eeb79e51811d3ce",
+      "kind": "text"
+    },
+    {
+      "path": "tests/test_pslink_translation_modes.py",
+      "tracked": true,
+      "bytes": 6160,
+      "sha256": "fbe05e8cf7591a23d3c025a7138cc0a509c23608f3db1fc40eeded61f144447d",
+      "kind": "text"
+    },
+    {
+      "path": "tests/test_pslink_video_editor_trim.py",
+      "tracked": true,
+      "bytes": 1770,
+      "sha256": "be67da3128477d3ce0df05315ae5ee69ee95b653aeecf01250821ef67b9dff18",
+      "kind": "text"
+    },
+    {
+      "path": "tests/test_pslink_voice_engine_exclusivity.py",
+      "tracked": true,
+      "bytes": 1296,
+      "sha256": "ae7d57deb3a0b4c26f79c5cf6c1a9c43ea12da3f7c88cfc3b99e0a28ecf45bc6",
       "kind": "text"
     },
     {
       "path": "tests/test_v2_protocol_source_contracts.py",
       "tracked": true,
-      "bytes": 7608,
-      "sha256": "5d1fd64740a1cc24c8c24008a315fc7179906b4c6a2dd637163a72fd9d13424a",
+      "bytes": 14896,
+      "sha256": "3179a41e97594e36f7a73872197a45099918bbe9deb42b0d2222b345fdcdcd26",
+      "kind": "text"
+    },
+    {
+      "path": "third_party/xstreaming-nano-rs/Cargo.lock",
+      "tracked": true,
+      "bytes": 75833,
+      "sha256": "7a33e1df50f29f9f294aeecf3efb0a1dd80785d9f190965300c53b745ce88b5f",
+      "kind": "text"
+    },
+    {
+      "path": "third_party/xstreaming-nano-rs/Cargo.toml",
+      "tracked": true,
+      "bytes": 537,
+      "sha256": "1d0174a248491f40adaec7e535890eaaf708ee47c9cbb347ac7cf3b687a0ede4",
+      "kind": "text"
+    },
+    {
+      "path": "third_party/xstreaming-nano-rs/LICENSE",
+      "tracked": true,
+      "bytes": 35069,
+      "sha256": "fff3acb5eddbde97746cc1ad2082a1e95f50c2315a8748b26b8a81a499d8d216",
+      "kind": "text"
+    },
+    {
+      "path": "third_party/xstreaming-nano-rs/UPSTREAM_NOTICE.md",
+      "tracked": true,
+      "bytes": 371,
+      "sha256": "5412a911e02498cee9a9184f4e70268855e3222f90bc2efbfd140e7e742d7a4a",
+      "kind": "text"
+    },
+    {
+      "path": "third_party/xstreaming-nano-rs/build.rs",
+      "tracked": true,
+      "bytes": 240,
+      "sha256": "921ce14f538070cf1f57d68c793459e7041be7a0cda1b9da3da20d9bc4dda0ad",
+      "kind": "text"
+    },
+    {
+      "path": "third_party/xstreaming-nano-rs/src/android.rs",
+      "tracked": true,
+      "bytes": 30060,
+      "sha256": "26fa507dfa506d3bfd70be4eff53b1468076edc6c137341670de349660395cee",
+      "kind": "text"
+    },
+    {
+      "path": "third_party/xstreaming-nano-rs/src/audio_sink.rs",
+      "tracked": true,
+      "bytes": 119,
+      "sha256": "45d629a49a5757d5a5271958b4ed7fa9950e0a1029918573a55b78e26746cd61",
+      "kind": "text"
+    },
+    {
+      "path": "third_party/xstreaming-nano-rs/src/auth.rs",
+      "tracked": true,
+      "bytes": 1548,
+      "sha256": "d12dfc397c5d50231b0c8f77491c305541776b851248633428636e48ab11307f",
+      "kind": "text"
+    },
+    {
+      "path": "third_party/xstreaming-nano-rs/src/backend.rs",
+      "tracked": true,
+      "bytes": 14091,
+      "sha256": "c07279fff0ca0383feb64d3e7cd3f162d8b1d31a51dff9db577785969e3bfad1",
+      "kind": "text"
+    },
+    {
+      "path": "third_party/xstreaming-nano-rs/src/channels/chat.rs",
+      "tracked": true,
+      "bytes": 761,
+      "sha256": "2e005cce84049a313244ff79e11ec99594bc43661f6b7ad9f6d45edcb7b3f7a6",
+      "kind": "text"
+    },
+    {
+      "path": "third_party/xstreaming-nano-rs/src/channels/control.rs",
+      "tracked": true,
+      "bytes": 1930,
+      "sha256": "84285ad27f544314762a39a78abb2968a765fb0e6ce3ec0c81b3672ff5a13108",
+      "kind": "text"
+    },
+    {
+      "path": "third_party/xstreaming-nano-rs/src/channels/input.rs",
+      "tracked": true,
+      "bytes": 18509,
+      "sha256": "de96ec398c47ff6484a2dab0801d7aea055bd51c2b77fddd245cd77aca742979",
+      "kind": "text"
+    },
+    {
+      "path": "third_party/xstreaming-nano-rs/src/channels/message.rs",
+      "tracked": true,
+      "bytes": 5945,
+      "sha256": "5cf8c3bc6a1268191195ea4504350c671b1674930c44157d8ccd740bb40b1705",
+      "kind": "text"
+    },
+    {
+      "path": "third_party/xstreaming-nano-rs/src/channels/mod.rs",
+      "tracked": true,
+      "bytes": 1190,
+      "sha256": "51c9b76c8abeee73c3b84ad397157d7345dd32808dd2bdce9628b834c9a58d7a",
+      "kind": "text"
+    },
+    {
+      "path": "third_party/xstreaming-nano-rs/src/connection.rs",
+      "tracked": true,
+      "bytes": 4366,
+      "sha256": "4f4bc4c2e37dec87d94d5e320675ef4d1555992277d72097d6edc1ef42ba78dd",
+      "kind": "text"
+    },
+    {
+      "path": "third_party/xstreaming-nano-rs/src/error.rs",
+      "tracked": true,
+      "bytes": 1733,
+      "sha256": "f5a8fb11a9264282a2a3cdde129df779221eda01335f1ce5c09207ae050e5939",
+      "kind": "text"
+    },
+    {
+      "path": "third_party/xstreaming-nano-rs/src/lib.rs",
+      "tracked": true,
+      "bytes": 16384,
+      "sha256": "107a19b4fe7cddbdccc6ae32baa82040fd357b27d128003a6ada8296bc3af135",
+      "kind": "text"
+    },
+    {
+      "path": "third_party/xstreaming-nano-rs/src/logging.rs",
+      "tracked": true,
+      "bytes": 1901,
+      "sha256": "ee5953b85b164236d3b95e5f37335a1c07ca60e401154aec3d791d2226f9105d",
+      "kind": "text"
+    },
+    {
+      "path": "third_party/xstreaming-nano-rs/src/protocol.rs",
+      "tracked": true,
+      "bytes": 31621,
+      "sha256": "4578a291a5a1a0e769f7e26ec02241953dbb6aed6aeee5362ef47c077c374cc0",
+      "kind": "text"
+    },
+    {
+      "path": "third_party/xstreaming-nano-rs/src/session.rs",
+      "tracked": true,
+      "bytes": 12521,
+      "sha256": "6883393715def7534bfe3bdff43d1f3df0a556a04c52e3ee9976f4e980e76f19",
+      "kind": "text"
+    },
+    {
+      "path": "third_party/xstreaming-nano-rs/src/signaling.rs",
+      "tracked": true,
+      "bytes": 5936,
+      "sha256": "8bd5fd6ff6ca75985ffdd3853debb98f80dd3c424cb35b8309bb7006d12df224",
+      "kind": "text"
+    },
+    {
+      "path": "third_party/xstreaming-nano-rs/src/stats.rs",
+      "tracked": true,
+      "bytes": 2006,
+      "sha256": "d92ec6ef0ae5ca82328dc552415919143c9fd692cfbe03c421b37e1ed5b131ad",
+      "kind": "text"
+    },
+    {
+      "path": "third_party/xstreaming-nano-rs/src/transport.rs",
+      "tracked": true,
+      "bytes": 3189,
+      "sha256": "5ca75ab01fe2bb54215317fcf246349b4794e78c432e27d8c18d3090060cb569",
+      "kind": "text"
+    },
+    {
+      "path": "third_party/xstreaming-nano-rs/src/video_sink.rs",
+      "tracked": true,
+      "bytes": 174,
+      "sha256": "61cd0cd5868bc90f3b57486a0420dee7a2332a973765ddb31d1b3145e6925733",
+      "kind": "text"
+    },
+    {
+      "path": "third_party/xstreaming-nano-rs/src/webrtc_backend.rs",
+      "tracked": true,
+      "bytes": 44962,
+      "sha256": "3e0b0f3cb52cc009438de6981bac98fd8f0346acb616bedb7e734fd8e5dd4498",
       "kind": "text"
     },
     {
       "path": "tv-fire/app/build.gradle.kts",
       "tracked": true,
-      "bytes": 1266,
-      "sha256": "6293831b0076fdbd994f268b9113473ace0359800a46b4ee9372164cb4b3cc5d",
+      "bytes": 1340,
+      "sha256": "47a4b30056495ad9ee94d4bf0906555851c4a280cde591293311cb50f60e086d",
       "kind": "text"
     },
     {
@@ -1643,15 +2613,15 @@
     {
       "path": "tv-fire/app/src/main/java/com/pslink/tvfire/TvCaptionOverlayView.kt",
       "tracked": true,
-      "bytes": 3393,
-      "sha256": "25fefb0ec94fa8a9e31d42610e24875defedd84fdfbaa50828ced0ac8d31e850",
+      "bytes": 8951,
+      "sha256": "66b496f84f3b6abb8e9e82c5924b68634f680bfce9a74858dfb2d2082eaab36c",
       "kind": "text"
     },
     {
       "path": "tv-fire/app/src/main/java/com/pslink/tvfire/TvMediaPlayer.kt",
       "tracked": true,
-      "bytes": 16207,
-      "sha256": "893748c94b8c1e31a5814e241a9a77a363cbd3425858136fb3bfbef5f0cdc330",
+      "bytes": 22378,
+      "sha256": "ebcba41ae2bdc275877b73714b623375cdb2121f1e7fbb5e9898512063fd9eab",
       "kind": "text"
     },
     {
@@ -1664,36 +2634,43 @@
     {
       "path": "tv-fire/app/src/main/java/com/pslink/tvfire/TvSubtitleServer.kt",
       "tracked": true,
-      "bytes": 16531,
-      "sha256": "5f4349ae2325f1343b01f7babcb66cfef62c165dc18d46296238e3dd364a7aa8",
+      "bytes": 20650,
+      "sha256": "0849354bd08a97d6a3946f985283734f62a1dc9a37fcc21ad20fb46f7081a18f",
       "kind": "text"
+    },
+    {
+      "path": "tv-fire/app/src/main/res/drawable-nodpi/pslink_launcher_art.png",
+      "tracked": true,
+      "bytes": 258248,
+      "sha256": "37a0b72c2ab986f54cd0b6d7bbdc1ad8de54cbc812a17430bb8d88ef32efdded",
+      "kind": "binary"
     },
     {
       "path": "tv-fire/app/src/main/res/layout/activity_tv_receiver.xml",
       "tracked": true,
-      "bytes": 1392,
-      "sha256": "65de1249775c7d2a5e0baf6f0cdf96843a6968359996371d51b143ec5a8cf0be",
+      "bytes": 5034,
+      "sha256": "dd78bec66991db3080bc43f829a9f0d46412010eb4d847cc43aa40233d452793",
       "kind": "text"
     },
     {
       "path": "tv-fire/app/src/main/res/layout/caption_overlay.xml",
       "tracked": true,
-      "bytes": 292,
-      "sha256": "2c17b33de3d2aa1db266684ee8ab3cae84a615d80ba578d57c2954757b981d8a",
+      "bytes": 326,
+      "sha256": "0c9d99cce6ffeae9216926a9c68c5abb420ae2aed36c9b77d04e3917aaefd484",
       "kind": "text"
     },
     {
       "path": "tv-fire/app/src/main/res/values/styles.xml",
       "tracked": true,
-      "bytes": 252,
-      "sha256": "e0d4035043bc5ab705b05ae75f4832e9d184143b01ab042701a9fdac630ec0d0",
+      "bytes": 511,
+      "sha256": "6056cde55d22a560731545a4b4409a6a1a4ca139fa6b74c68b11b10fd4d8ff5b",
       "kind": "text"
     },
     {
       "path": "tv-google/app/build.gradle.kts",
       "tracked": true,
-      "bytes": 1270,
-      "sha256": "347ffdb09a2a39a7288f32ab78aac4caee5f40fd1c097f00af9815d3933b0d89",
+      "bytes": 1344,
+      "sha256": "2fb1ef6985bb9d6e3fe5bf0f0d8cca4293ba5d05a2121ef56686c54ba62d2f5b",
       "kind": "text"
     },
     {
@@ -1706,15 +2683,15 @@
     {
       "path": "tv-google/app/src/main/java/com/pslink/tvgoogle/TvCaptionOverlayView.kt",
       "tracked": true,
-      "bytes": 3395,
-      "sha256": "e6349e5c980a041ec9d40ce20c4e26316a95ff5f47d2ce69fa1ad9ca7e0cf16e",
+      "bytes": 8953,
+      "sha256": "be2a130a750a580adca4b0ea6eff3a6a6880bfffe7e3953b79f7eb5a163a0e23",
       "kind": "text"
     },
     {
       "path": "tv-google/app/src/main/java/com/pslink/tvgoogle/TvMediaPlayer.kt",
       "tracked": true,
-      "bytes": 16209,
-      "sha256": "856d88a626c3466eecb05bea5f7de8c49590ee29d3166de203526ec98adbcd5a",
+      "bytes": 22380,
+      "sha256": "f4fa37bc2dd1d858b7c842aa29b425d135cc679758f4b1481593288241d08562",
       "kind": "text"
     },
     {
@@ -1727,36 +2704,50 @@
     {
       "path": "tv-google/app/src/main/java/com/pslink/tvgoogle/TvSubtitleServer.kt",
       "tracked": true,
-      "bytes": 16282,
-      "sha256": "9ff118c250affd8e7b690a751fa4adc91f3888f8c3743964cc888763a5ccc9a5",
+      "bytes": 20652,
+      "sha256": "d9203382e27cc591265be52b38ed07ee71856663b2d9e4aa3fbfd7238f5c358b",
+      "kind": "text"
+    },
+    {
+      "path": "tv-google/app/src/main/res/drawable-nodpi/pslink_launcher_art.png",
+      "tracked": true,
+      "bytes": 258248,
+      "sha256": "37a0b72c2ab986f54cd0b6d7bbdc1ad8de54cbc812a17430bb8d88ef32efdded",
+      "kind": "binary"
+    },
+    {
+      "path": "tv-google/app/src/main/res/drawable/tv_banner.xml",
+      "tracked": true,
+      "bytes": 230,
+      "sha256": "39ba4b1253a093840a3a9a71e071867d843345d59bdf5c725bd0a7db94a044bd",
       "kind": "text"
     },
     {
       "path": "tv-google/app/src/main/res/layout/activity_tv_receiver.xml",
       "tracked": true,
-      "bytes": 1392,
-      "sha256": "65de1249775c7d2a5e0baf6f0cdf96843a6968359996371d51b143ec5a8cf0be",
+      "bytes": 5036,
+      "sha256": "d3d028e0dbee5e4fdf7f3b6a8ff4a2cb83643e53d18902a13a39590075a5a917",
       "kind": "text"
     },
     {
       "path": "tv-google/app/src/main/res/layout/caption_overlay.xml",
       "tracked": true,
-      "bytes": 294,
-      "sha256": "58b77cb011567d27fe12de8503ba8e9dd2ff97980107d87be13a040fe08cfebb",
+      "bytes": 328,
+      "sha256": "5ae572602e5cc28db3e90a5d909c54178928ff74abddfab32ad632ccd8a76128",
       "kind": "text"
     },
     {
       "path": "tv-google/app/src/main/res/values/styles.xml",
       "tracked": true,
-      "bytes": 239,
-      "sha256": "c46d592eb75db9d7d037b47df58a1dd256cfa2ec39d4003e643322f8b4e2d94f",
+      "bytes": 511,
+      "sha256": "6056cde55d22a560731545a4b4409a6a1a4ca139fa6b74c68b11b10fd4d8ff5b",
       "kind": "text"
     },
     {
       "path": "tv/app/build.gradle.kts",
       "tracked": true,
-      "bytes": 1224,
-      "sha256": "a5c315d072e49819b2688bc5b515040cda549d00e1f6a6cd8316a02abafc9a03",
+      "bytes": 1298,
+      "sha256": "0d5fc7f2bcf4a23ad58eff72844fba23d745b12e5e5fcb6ec0f9b2f082793f94",
       "kind": "text"
     },
     {
@@ -1769,15 +2760,15 @@
     {
       "path": "tv/app/src/main/java/com/pslink/tv/TvCaptionOverlayView.kt",
       "tracked": true,
-      "bytes": 3389,
-      "sha256": "93663d581e4ac089f0f387e702a10cac57a96eeed1a042b93d254611143cfe10",
+      "bytes": 8947,
+      "sha256": "7568f545b6997fa15741ec7f29d4fe746b98897086c4443916002bdd21e1dbae",
       "kind": "text"
     },
     {
       "path": "tv/app/src/main/java/com/pslink/tv/TvMediaPlayer.kt",
       "tracked": true,
-      "bytes": 15888,
-      "sha256": "5f73b1023734a1fb260324322b16fdfd4073bbf0145bf4db781f24b41dd8ec7a",
+      "bytes": 23228,
+      "sha256": "15896a0b8c5cfd9260c48eaa0adb79b615684fe1b83c0eab3ff553cff8503de4",
       "kind": "text"
     },
     {
@@ -1790,8 +2781,8 @@
     {
       "path": "tv/app/src/main/java/com/pslink/tv/TvSubtitleServer.kt",
       "tracked": true,
-      "bytes": 15221,
-      "sha256": "af22040465c9b8fbf169d3cd943886ad0a646f2b81bcfb01df820971eb948425",
+      "bytes": 19340,
+      "sha256": "7b7552d62604e81ea0d78dbb9427f916100318b89d6d6c74b3f7329755198b1d",
       "kind": "text"
     },
     {
@@ -1830,59 +2821,241 @@
       "kind": "text"
     },
     {
-      "path": ".pslink-decoder-update-backups/shutdown-order-20261124-235459/video-decoder.c",
-      "tracked": false,
-      "bytes": 9158,
-      "sha256": "a6df3922b5e4945b1b8d7f2c2e1ae3854330737e9b8df3ef0377e641a1e201ca",
+      "path": "webos-phase1.sh",
+      "tracked": true,
+      "bytes": 16818,
+      "sha256": "70dfa111dbe3e0d48baaf5ca8303a51b663e61401f8ac672fb25c40eb8e17e59",
       "kind": "text"
     },
     {
-      "path": ".pslink-decoder-update-backups/video-decoder.c.20261124-235459.bak",
+      "path": "docs/GAMETRANSLATOR_LICENSE_AGPL-3.0.txt",
       "tracked": false,
-      "bytes": 6537,
-      "sha256": "1506279c90e563268e85b74be9b1f4ccb7e275a7b0a1c64f6ca2ef3b73ec37b8",
+      "bytes": 35189,
+      "sha256": "2258bf7f48c3b45ad02642024f43a833d6f0aad9516e31a8a5f3e5ad30b40c23",
       "kind": "text"
     },
     {
-      "path": ".pslink-decoder-update-backups/video-decoder.h.20261124-235459.bak",
+      "path": "docs/GAMETRANSLATOR_NOTICE.txt",
       "tracked": false,
-      "bytes": 1102,
-      "sha256": "416820d332933f37518eb31bb2916f1dd373a3457294e57977747f9f3be6df97",
+      "bytes": 637,
+      "sha256": "2efe9106364f5e48d462a4227a048de9f9245f8c142cf1df03059fad83526249",
       "kind": "text"
     },
     {
-      "path": "core/shared/src/main/java/com/pslink/core/OriginAllowlist.kt",
+      "path": "docs/GAMETRANSLATOR_PSLINK_INTEGRATION_AR.md",
       "tracked": false,
-      "bytes": 1449,
-      "sha256": "8ff17ca570d2b2b6ae1d46e33ad17f1684a95c9ae38905a23f9991f12a537adc",
+      "bytes": 4775,
+      "sha256": "2b531699a97d4050eb134291a28a1c0b424633d81f14eb8710f3856e0dbe61e1",
       "kind": "text"
     },
     {
-      "path": "core/shared/src/main/java/com/pslink/core/PairingAttemptLimiter.kt",
+      "path": "docs/GAMETRANSLATOR_THIRD_PARTY_NOTICES.md",
       "tracked": false,
-      "bytes": 3666,
-      "sha256": "719bfd6928825bdda0526b1ed7ae1d1e2ba0b2c13dd71a7648c81896e9a1ec82",
+      "bytes": 11489,
+      "sha256": "bfeeaa4d894e6efef10178d312d813f04081885f63d1198603f0a81e5c2ee75f",
       "kind": "text"
     },
     {
-      "path": "core/shared/src/test/java/com/pslink/core/OriginAllowlistTest.kt",
+      "path": "mobile/src/main/java/com/pslink/mobile/gamepacks/GamePacks.kt",
       "tracked": false,
-      "bytes": 1194,
-      "sha256": "3236c9c2cbb0d260b86fcfa11810d41d452d046f53fe888a585c455710cb5cee",
+      "bytes": 28320,
+      "sha256": "915becb501565474883011c7ae241f5956a3b1e2a34571295fb30026271fc28b",
       "kind": "text"
     },
     {
-      "path": "core/shared/src/test/java/com/pslink/core/PairingAttemptLimiterTest.kt",
+      "path": "mobile/src/main/java/com/pslink/mobile/gamepacks/GameTranslationPackManager.kt",
       "tracked": false,
-      "bytes": 6264,
-      "sha256": "82c4198a8fa99006342f88cea306138e8125e87f5cd5ddb9932fa0c685affb40",
+      "bytes": 7733,
+      "sha256": "7e5ceadf592a2c8817153842a442e5b9978e9e72616d280e5eb2146f04643498",
       "kind": "text"
     },
     {
-      "path": "core/shared/src/test/java/com/pslink/core/SubtitlePacketTest.kt",
+      "path": "mobile/src/main/java/com/pslink/mobile/gamepacks/OcrNoise.kt",
       "tracked": false,
-      "bytes": 1071,
-      "sha256": "d2c9b2d989c124572917de9761ef1cf8eeaf1ad3fd1e72f23c315b4d633ee49b",
+      "bytes": 7455,
+      "sha256": "ef8c1ac4177d67ce3b068c952d1db5161405c4192104b44c61219e9394f8ef6e",
+      "kind": "text"
+    },
+    {
+      "path": "mobile/src/main/java/com/pslink/mobile/gamepacks/PackFuzzy.kt",
+      "tracked": false,
+      "bytes": 29380,
+      "sha256": "fb941ae77d5691e0c33b9ae589fb841c712e0934688a31bffd3a9baa3356282b",
+      "kind": "text"
+    },
+    {
+      "path": "mobile/src/main/java/com/pslink/mobile/gamepacks/PackGate.kt",
+      "tracked": false,
+      "bytes": 2758,
+      "sha256": "5ba6089d864b2ac74a5742308f9419b92b0c6d894d81b9f599a55d00ef92bb5a",
+      "kind": "text"
+    },
+    {
+      "path": "mobile/src/main/java/com/pslink/mobile/gamepacks/PackJson.kt",
+      "tracked": false,
+      "bytes": 10850,
+      "sha256": "c2d525d1cef44b6b033af4760def8c656b183bdb3abc6fd4f547f023aa833909",
+      "kind": "text"
+    },
+    {
+      "path": "mobile/src/main/java/com/pslink/mobile/gamepacks/PackStore.kt",
+      "tracked": false,
+      "bytes": 15620,
+      "sha256": "9ab85f64b21afb97b7d7c5900b28ae23222f0b20ee59e582740f28c6ddf286e6",
+      "kind": "text"
+    },
+    {
+      "path": "mobile/src/main/java/com/pslink/mobile/gamepacks/PackTranslation.kt",
+      "tracked": false,
+      "bytes": 1544,
+      "sha256": "d02be8446d158f4d5e4b45bcbed75bfb9ea266d78074f90f463056d97c9b28f9",
+      "kind": "text"
+    },
+    {
+      "path": "mobile/src/main/java/com/pslink/mobile/gamepacks/Ps5Status.kt",
+      "tracked": false,
+      "bytes": 2861,
+      "sha256": "4b3c379f298ef0814901fee66d11260146d5224414736a9d5bbe34b0bf620706",
+      "kind": "text"
+    },
+    {
+      "path": "mobile/src/main/java/com/pslink/mobile/gamepacks/RunningGame.kt",
+      "tracked": false,
+      "bytes": 2330,
+      "sha256": "7e5974569395a6b60914c03dac14ddbd6fc8a197f0e7940e0743e6b5acad1396",
+      "kind": "text"
+    },
+    {
+      "path": "mobile/src/main/java/com/pslink/mobile/gamepacks/SpeakerPrefix.kt",
+      "tracked": false,
+      "bytes": 569,
+      "sha256": "921d132bfa2706d42e2ce8b2c0db849fe9bbf4d1b3aeb2e3fd7b27a68210c516",
+      "kind": "text"
+    },
+    {
+      "path": "mobile/src/main/java/com/pslink/mobile/gamepacks/SubtitleSegmenter.kt",
+      "tracked": false,
+      "bytes": 15407,
+      "sha256": "b31b999f72143f9a6fb7e4db75270426d37aa0a497ad14cf4d594c0593be5667",
+      "kind": "text"
+    },
+    {
+      "path": "mobile/src/main/java/com/pslink/mobile/gamepacks/TextMatch.kt",
+      "tracked": false,
+      "bytes": 6779,
+      "sha256": "53129001f207558c6219d7546870413a70b6ab8741f28f59bba6def8468d7ba2",
+      "kind": "text"
+    },
+    {
+      "path": "receivers/tizen/LICENSE-GameTranslator-AGPL-3.0.txt",
+      "tracked": false,
+      "bytes": 35189,
+      "sha256": "2258bf7f48c3b45ad02642024f43a833d6f0aad9516e31a8a5f3e5ad30b40c23",
+      "kind": "text"
+    },
+    {
+      "path": "receivers/tizen/NOTICE-GameTranslator.txt",
+      "tracked": false,
+      "bytes": 637,
+      "sha256": "2efe9106364f5e48d462a4227a048de9f9245f8c142cf1df03059fad83526249",
+      "kind": "text"
+    },
+    {
+      "path": "receivers/tizen/config.js",
+      "tracked": false,
+      "bytes": 292,
+      "sha256": "186d150aa3af8deb16f77efedbb362cfb899d72fd2aa79dd6b4cae355141215b",
+      "kind": "text"
+    },
+    {
+      "path": "receivers/tizen/i18n.js",
+      "tracked": false,
+      "bytes": 7494,
+      "sha256": "16e49bedd966bf09f44cc3ee61b8dab7393481860c3c112531822df029fb01ad",
+      "kind": "text"
+    },
+    {
+      "path": "receivers/tizen/largeIcon.png",
+      "tracked": false,
+      "bytes": 24536,
+      "sha256": "5c64c79591f20c9af885e6fe808ae0465f78e3700b18bbef4023692e9d1b6f41",
+      "kind": "binary"
+    },
+    {
+      "path": "receivers/tizen/panel-icon.png",
+      "tracked": false,
+      "bytes": 10834,
+      "sha256": "56afeb2e73577405d313eb034e6796d20eb36f2bf4a91a086ae92ae37e156195",
+      "kind": "binary"
+    },
+    {
+      "path": "receivers/tizen/platform.js",
+      "tracked": false,
+      "bytes": 4463,
+      "sha256": "768ccb8e569cf420a28c0fdcf5a78e324f8a8d2a2134b759b47eae4d21768294",
+      "kind": "text"
+    },
+    {
+      "path": "receivers/tizen/style.css",
+      "tracked": false,
+      "bytes": 8464,
+      "sha256": "a22d04b7532867ffe1cf7b2c897118cd974e1bebd5edfcf8958ca5cf1bd0489c",
+      "kind": "text"
+    },
+    {
+      "path": "receivers/webos/LICENSE-GameTranslator-AGPL-3.0.txt",
+      "tracked": false,
+      "bytes": 35189,
+      "sha256": "2258bf7f48c3b45ad02642024f43a833d6f0aad9516e31a8a5f3e5ad30b40c23",
+      "kind": "text"
+    },
+    {
+      "path": "receivers/webos/NOTICE-GameTranslator.txt",
+      "tracked": false,
+      "bytes": 637,
+      "sha256": "2efe9106364f5e48d462a4227a048de9f9245f8c142cf1df03059fad83526249",
+      "kind": "text"
+    },
+    {
+      "path": "receivers/webos/config.js",
+      "tracked": false,
+      "bytes": 292,
+      "sha256": "186d150aa3af8deb16f77efedbb362cfb899d72fd2aa79dd6b4cae355141215b",
+      "kind": "text"
+    },
+    {
+      "path": "receivers/webos/i18n.js",
+      "tracked": false,
+      "bytes": 7494,
+      "sha256": "16e49bedd966bf09f44cc3ee61b8dab7393481860c3c112531822df029fb01ad",
+      "kind": "text"
+    },
+    {
+      "path": "receivers/webos/largeIcon.png",
+      "tracked": false,
+      "bytes": 24536,
+      "sha256": "5c64c79591f20c9af885e6fe808ae0465f78e3700b18bbef4023692e9d1b6f41",
+      "kind": "binary"
+    },
+    {
+      "path": "receivers/webos/platform.js",
+      "tracked": false,
+      "bytes": 6750,
+      "sha256": "25983b07349a2708c8b40beed28a4f4e03a70bf81004b388f4425ac115bf217e",
+      "kind": "text"
+    },
+    {
+      "path": "receivers/webos/style.css",
+      "tracked": false,
+      "bytes": 8464,
+      "sha256": "a22d04b7532867ffe1cf7b2c897118cd974e1bebd5edfcf8958ca5cf1bd0489c",
+      "kind": "text"
+    },
+    {
+      "path": "tests/test_pslink_game_translator_integration.py",
+      "tracked": false,
+      "bytes": 8451,
+      "sha256": "4df44707fabdbcf69fd79dc85e0d8406841ec5fb07ea0a4afd25ea7e9ef16caf",
       "kind": "text"
     }
   ],

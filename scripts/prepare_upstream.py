@@ -436,7 +436,7 @@ for required_wrapper_file in (root_wrapper_jar, root_wrapper_properties, root_wr
         raise SystemExit(f"Required root Gradle wrapper file is missing: {required_wrapper_file}")
 
 wrapper_properties_text = root_wrapper_properties.read_text(encoding="utf-8")
-expected_distribution = "distributionUrl=https\://services.gradle.org/distributions/gradle-8.13-bin.zip"
+expected_distribution = r"distributionUrl=https\://services.gradle.org/distributions/gradle-8.13-bin.zip"
 if wrapper_properties_text.splitlines().count(expected_distribution) != 1:
     raise SystemExit(
         "Root Gradle wrapper must remain pinned to Gradle 8.13 for AGP 8.13.2; "

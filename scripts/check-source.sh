@@ -15,7 +15,7 @@ python3 tests/test_pslink_audio_recording_bridge.py
 python3 tests/test_hls_audio_repair_contracts.py
 python3 tests/test_pslink_audio_dialogue_contract.py
 python3 tests/test_pslink_local_dialogue_context_contract.py
-python3 tests/test_pslink_game_translation_pack_contract.py
+python3 tests/test_pslink_game_translator_integration.py
 python3 tests/test_pslink_live_audio_complete_repair.py
 python3 tests/test_pslink_audio_caption_repair.py
 python3 tests/test_pslink_cinematic_audio_captions.py
@@ -58,7 +58,7 @@ if [[ -f third_party/chiaki-ng/CMakeLists.txt ]]; then
 else
     echo "PS5 native wiring check skipped: run bash scripts/bootstrap.sh first."
 fi
-python3 -m py_compile tests/test_pslink_game_translation_pack_contract.py
+python3 -m py_compile tests/test_pslink_game_translator_integration.py
 python3 -m py_compile tests/test_pslink_arabic_ocr_license.py
 python3 tests/test_pslink_arabic_ocr_license.py
 python3 tests/test_pslink_audio_track_recovery_all_receivers.py

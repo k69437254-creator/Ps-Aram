@@ -1,0 +1,290 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  /* webOS HDMI görüntüyü sayfanın altındaki ayrı bir katmanda çizer; sayfa şeffaf kalmalı. */
+  background: transparent;
+  color: #fff;
+  font-family: "LG Smart UI", "Museo Sans", Arial, sans-serif;
+}
+
+#video-host, #video-host video {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+}
+
+#subtitle {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  bottom: 7%;
+  text-align: center;
+  z-index: 10;
+  /* Yazı kendi katmanında kalır, opaklık geçişi yoktur: geçiş bitince HDMI katmanının altında kalma ihtimali kapanır. */
+  -webkit-transform: translateZ(0);
+  transform: translateZ(0);
+}
+
+#subtitle.hidden { visibility: hidden; }
+
+/* "Üstünü örtsün" yerleşiminde oyundaki İngilizce altyazıyı kapatan zemin. */
+#subtitle-cover {
+  position: absolute;
+  z-index: 9;
+  border-radius: 10px;
+  background: rgb(10, 10, 12);
+}
+#subtitle-cover.hidden { display: none; }
+
+/* "Ekranı çevir": her çeviri kendi İngilizce yazısının üstünde, onu örterek ve aynı boyda; altyazının altında kalır. */
+#screen {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 8;
+}
+#screen.hidden { display: none; }
+#screen .item {
+  position: absolute;
+  box-sizing: border-box;
+  padding: 2px 6px;
+  border-radius: 6px;
+  /* Altındaki İngilizce yazı seçilmesin diye altyazı örtüsü kadar koyu. */
+  background: rgba(0, 0, 0, 0.97);
+  color: #fff;
+  font-weight: 600;
+  line-height: 1.15;
+  text-align: center;
+  text-shadow: 0 1px 2px #000;
+  word-wrap: break-word;
+  overflow: hidden;
+}
+#screen .item.paragraphs { text-align: left; white-space: pre-line; }
+
+/* Sürekli okunan ek alanlar: çeviri yazının yerinde küçük bir kutuda; ana altyazıya dokunmaz (CouchSubs / Nino). */
+#regions {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 7;
+  pointer-events: none;
+}
+#regions.hidden { display: none; }
+#regions .region {
+  position: absolute;
+  box-sizing: border-box;
+  padding: 2px 9px;
+  border-radius: 6px;
+  /* İngilizce yazı seçilmesin diye örtücü; oyunun kendi kutuları gibi koyu gri, altyazı zemininden bir ton açık. */
+  background: rgb(28, 28, 32);
+  color: #fff;
+  font-weight: 600;
+  line-height: 1.15;
+  text-align: left;
+  white-space: pre-line;
+  word-wrap: break-word;
+  overflow: hidden;
+}
+
+/* Kumanda tuşları: yüz tuşları kendi renginde dairede, omuz tuşları yuvarlak köşeli kutuda; yazı boyuna göre ölçeklenir. */
+.btn {
+  display: inline-block;
+  box-sizing: border-box;
+  vertical-align: -0.15em;
+  margin: 0 0.12em;
+  font-family: Arial, sans-serif;
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
+  text-shadow: none;
+}
+.btn-face {
+  width: 1.15em;
+  height: 1.15em;
+  padding-top: 0.12em;
+  border: 0.08em solid rgba(255, 255, 255, 0.9);
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  font-size: 0.95em;
+}
+.btn-face { position: relative; }
+.btn-circle::after, .btn-square::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0.5em;
+  height: 0.5em;
+  margin: -0.25em 0 0 -0.25em;
+  box-sizing: border-box;
+  border: 0.1em solid currentColor;
+}
+.btn-circle::after { border-radius: 50%; }
+.btn-square::after { border-radius: 0.06em; }
+.btn-cross { color: #7fb8f0; }
+.btn-circle { color: #ff6f78; }
+.btn-triangle { color: #3fdcb4; }
+.btn-square { color: #f08ce4; }
+.btn-plain { color: #fff; }
+/* Xbox: koyu dairede tuşun kendi renginde harf; View (⧉) ve Menu (☰) işaretleri CSS ile çizilir. */
+.btn-xbox { background: #1b1b1b; }
+.btn-xbox-a { color: #8dc63f; }
+.btn-xbox-b { color: #ff4b4b; }
+.btn-xbox-x { color: #3d9bff; }
+.btn-xbox-y { color: #ffb900; }
+.btn-view, .btn-menu { color: #e6e6e6; }
+.btn-view::before, .btn-view::after {
+  content: '';
+  position: absolute;
+  width: 0.36em;
+  height: 0.28em;
+  box-sizing: border-box;
+  border: 0.07em solid currentColor;
+  border-radius: 0.04em;
+}
+.btn-view::before { left: 0.22em; top: 0.26em; }
+.btn-view::after { left: 0.38em; top: 0.42em; background: #1b1b1b; }
+.btn-menu::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0.46em;
+  height: 0.07em;
+  margin: -0.035em 0 0 -0.23em;
+  background: currentColor;
+  box-shadow: 0 -0.15em 0 currentColor, 0 0.15em 0 currentColor;
+}
+.btn-shoulder, .btn-wide {
+  min-width: 1.6em;
+  padding: 0.12em 0.25em 0.1em;
+  border: 0.08em solid rgba(255, 255, 255, 0.9);
+  border-radius: 0.35em;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 0.72em;
+}
+
+/* Hızlı konuşmada önceki satır kısa süre yeni satırın üstünde, daha soluk durur. */
+#subtitle-prev { margin-bottom: 10px; opacity: 0.7; }
+#subtitle-prev.hidden { display: none; }
+
+#subtitle-prev-text {
+  display: inline-block;
+  padding: 6px 20px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.6);
+  font-size: 37px;
+  line-height: 1.3;
+  font-weight: 600;
+  text-shadow: 0 2px 4px #000;
+}
+
+#subtitle-text {
+  display: inline-block;
+  /* Birden çok konuşmacı ("Jackie: … / V: …") ayrı satırlarda görünür; bilgisayar konuşmaları satır sonuyla ayırır. */
+  white-space: pre-line;
+  padding: 10px 26px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.72);
+  font-size: 46px;
+  line-height: 1.3;
+  font-weight: 600;
+  text-shadow: 0 2px 4px #000;
+}
+
+
+/* Panel ve bekleme ekranı: design/tokens.json'un koyu tema renkleri (docs/TASARIM.md). */
+#panel {
+  position: absolute;
+  top: 48px;
+  left: 48px;
+  z-index: 20;
+  min-width: 640px;
+  max-width: 1100px;
+  padding: 28px 36px;
+  border-radius: 24px;
+  border: 2px solid #30333A;
+  background: rgba(20, 21, 24, 0.92);
+  color: #F3EEE4;
+  font-size: 26px;
+  line-height: 1.5;
+}
+
+#panel.hidden { display: none; }
+#panel .title { display: flex; align-items: center; font-size: 32px; font-weight: 600; margin-bottom: 18px; }
+#panel .title .logo { width: 48px; height: 48px; border-radius: 11px; margin-right: 16px; }
+#panel .row { display: flex; padding: 6px 0; }
+#panel .label { width: 200px; color: #A9A59C; }
+#panel .pslink-pairing-row { align-items: center; gap: 14px; margin-top: 8px; }
+#pslink-code { width: 230px; box-sizing: border-box; padding: 7px 12px; border: 2px solid #777; border-radius: 8px; background: #fff; color: #111; font-size: 25px; letter-spacing: 5px; }
+#pslink-connect { padding: 7px 20px; border: 2px solid #F5B83D; border-radius: 8px; background: #F5B83D; color: #111; font-size: 23px; font-weight: 600; }
+#pslink-code:focus, #pslink-connect:focus { outline: 3px solid #fff; }
+#panel .keys { margin-top: 18px; padding-top: 16px; border-top: 2px solid #30333A; font-size: 22px; color: #A9A59C; }
+#panel .keys .key { padding: 3px 0; }
+#panel .keys .key b { display: inline-block; min-width: 150px; color: #F5B83D; font-weight: 600; }
+.muted { color: #A9A59C; }
+.ok { color: #62C990; }
+.bad { color: #F28B82; }
+
+#waiting {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  -webkit-transform: translate(-50%, -50%);
+  z-index: 15;
+  max-width: 1100px;
+  padding: 56px 72px;
+  border-radius: 32px;
+  border: 2px solid #30333A;
+  background: rgba(20, 21, 24, 0.94);
+  color: #F3EEE4;
+  text-align: center;
+}
+
+#waiting.hidden { display: none; }
+#waiting .logo { width: 112px; height: 112px; border-radius: 26px; margin-bottom: 28px; }
+#waiting .waiting-title { font-size: 42px; font-weight: 600; line-height: 1.3; }
+#waiting .waiting-hint { margin-top: 16px; font-size: 28px; line-height: 1.4; color: #A9A59C; }
+
+/* Bekleme ekranındaki düğme; kumandayla seçili olduğu belli olsun diye sarı dolgu ve çerçeve. */
+#waiting .button {
+  display: inline-block;
+  margin-top: 36px;
+  padding: 16px 44px;
+  border-radius: 14px;
+  border: 3px solid #30333A;
+  background: #1C1E22;
+  color: #F3EEE4;
+  font-size: 30px;
+  font-weight: 600;
+}
+#waiting .button.focused { background: #F5B83D; border-color: #FFFFFF; color: #1A1A1A; }
+
+/* Demo sırasında sağ üstte ne gösterildiğini anlatan not. */
+#demo-badge {
+  position: absolute;
+  top: 48px;
+  right: 48px;
+  z-index: 20;
+  max-width: 760px;
+  padding: 18px 26px;
+  border-radius: 18px;
+  border: 2px solid #30333A;
+  background: rgba(20, 21, 24, 0.92);
+  color: #A9A59C;
+  font-size: 24px;
+  line-height: 1.4;
+}
+#demo-badge.hidden { display: none; }
+#demo-badge b { display: block; color: #F5B83D; font-size: 26px; margin-bottom: 4px; }

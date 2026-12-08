@@ -228,8 +228,6 @@ class V2ProtocolSourceContracts(unittest.TestCase):
     def test_browser_receivers_bind_handshake_and_messages_to_each_connection(self):
         clients = (
             "receivers/web/pslink-client.js",
-            "receivers/tizen/pslink-client.js",
-            "receivers/webos/pslink-client.js",
             "receivers/xbox-edge/pslink-client.js",
         )
         for path in clients:

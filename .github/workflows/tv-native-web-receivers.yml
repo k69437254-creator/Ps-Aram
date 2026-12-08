@@ -41,9 +41,13 @@ jobs:
       - name: Check JavaScript syntax
         run: |
           node --check receivers/tizen/app.js
-          node --check receivers/tizen/media-player.js
+          node --check receivers/tizen/config.js
+          node --check receivers/tizen/i18n.js
+          node --check receivers/tizen/platform.js
           node --check receivers/webos/app.js
-          node --check receivers/webos/media-player.js
+          node --check receivers/webos/config.js
+          node --check receivers/webos/i18n.js
+          node --check receivers/webos/platform.js
           node --check receivers/platform-tests/platform-app.test.js
           node --check receivers/xbox-edge/pslink-client.js
           node --check receivers/xbox-edge/tests/receiver.test.js
@@ -54,14 +58,14 @@ jobs:
       - name: Run shared protocol tests
         run: node receivers/web/tests/protocol.test.js
 
-      - name: Run Tizen and webOS package smoke tests
+      - name: Run Tizen and webOS native adapter tests
+        run: |
+          node receivers/tizen/tests/receiver.test.js
+          node receivers/webos/tests/receiver.test.js
+          node receivers/webos/tests/back-button.test.js
+
+      - name: Run GameTranslator HDMI-overlay / PS-Link bridge tests
         run: node receivers/platform-tests/platform-app.test.js
-
-      - name: Run Tizen receiver tests
-        run: node receivers/tizen/tests/receiver.test.js
-
-      - name: Run webOS receiver tests
-        run: node receivers/webos/tests/receiver.test.js
 
       - name: Run Xbox Edge receiver and lifecycle tests
         run: |

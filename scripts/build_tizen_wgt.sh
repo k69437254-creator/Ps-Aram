@@ -35,10 +35,10 @@ command -v node >/dev/null 2>&1 || fail "node is required"
 mkdir -p "$WORK" "$UPSTREAM_SCRIPTS/lib" "$UPSTREAM_SCRIPTS/tizen-sdk-install" "$UPSTREAM_SCRIPTS/tizen-tv-sdk-install" "$PROJECTS" "$OUTPUT"
 
 say "Running existing PS-Link Tizen source checks"
-for f in receivers/tizen/app.js receivers/tizen/media-player.js receivers/tizen/pslink-client.js receivers/tizen/shared/pslink-spatial-captions.js receivers/tizen/shared/tv-remote.js; do
+for f in receivers/tizen/app.js receivers/tizen/config.js receivers/tizen/i18n.js receivers/tizen/platform.js; do
   node --check "$f"
 done
-node receivers/tizen/tests/receiver.test.js
+node receivers/platform-tests/platform-app.test.js
 python3 scripts/validate_platform_resources.py
 if [ -f scripts/validate_tizen_ci.py ]; then
   python3 scripts/validate_tizen_ci.py
@@ -85,9 +85,10 @@ TEMPLATE="$("$TZ_TOOL" list templates | awk -v wanted="$TV_PROFILE" '
   /^[^[:space:]].+:[[:space:]]*$/ {
     section=$0; sub(/:[[:space:]]*$/, "", section); active=(section==wanted); next
   }
-  active && /^[[:space:]]+[^[:space:]]/ && /\[web_app\]/ {
-    name=$0; sub(/^[[:space:]]+/, "", name); sub(/[[:space:]]*\[web_app\][[:space:]]*$/, "", name); print name; exit
+  active && template == "" && /^[[:space:]]+[^[:space:]]/ && /\[web_app\]/ {
+    template=$0; sub(/^[[:space:]]+/, "", template); sub(/[[:space:]]*\[web_app\][[:space:]]*$/, "", template)
   }
+  END { if (template != "") print template }
 ')"
 [ -n "$TEMPLATE" ] || fail "No web_app template was reported by tz list templates for ${TV_PROFILE}"
 
@@ -100,13 +101,10 @@ say "Creating the TV app from the installed SDK template: $TEMPLATE"
 [ -d "$PROJECT" ] || fail "tz new returned without creating $PROJECT"
 
 say "Copying only production receiver sources into the generated TV project"
-for file in config.xml index.html app.css app.js media-player.js pslink-client.js; do
+for file in config.xml index.html app.js config.js i18n.js platform.js style.css LICENSE-GameTranslator-AGPL-3.0.txt NOTICE-GameTranslator.txt; do
   install -m 0644 "receivers/tizen/$file" "$PROJECT/$file"
 done
-mkdir -p "$PROJECT/shared"
-install -m 0644 receivers/tizen/shared/pslink-spatial-captions.js "$PROJECT/shared/pslink-spatial-captions.js"
-install -m 0644 receivers/tizen/shared/tv-remote.js "$PROJECT/shared/tv-remote.js"
-for file in icon.png largeicon.png; do
+for file in icon.png largeIcon.png panel-icon.png; do
   if [ -f "receivers/tizen/$file" ]; then
     install -m 0644 "receivers/tizen/$file" "$PROJECT/$file"
   fi

@@ -1,88 +1,47 @@
 <!doctype html>
-<html lang="ar" dir="rtl">
+<html>
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<meta name="color-scheme" content="dark">
-<title>PS Link TV</title>
-<link rel="stylesheet" href="app.css">
-<script src="pslink-client.js"></script>
-<script src="$WEBAPIS/webapis/webapis.js"></script>
-<script src="media-player.js"></script>
-<script src="shared/pslink-spatial-captions.js"></script>
-<script defer src="app.js"></script>
+  <meta charset="utf-8">
+  <!-- Ekran her TV'de 1920 piksel genişliğinde düzenlenir. Android TV'nin WebView'i bunu vermezse 1080p ekranı 960 piksel
+       sayıyor ve yazılar iki kat büyük çıkıyordu (TCL C6K, #7). LG ve Samsung zaten 1920 kullanır. initial-scale
+       verilmez: Android'de 1 ölçeği sayfanın yalnız sol üst çeyreğini gösterip altyazıyı ekran dışında bırakıyordu;
+       sığdırma ölçeğini MainActivity hesaplar. -->
+  <meta name="viewport" content="width=1920">
+  <title>PS Link TV</title>
+  <link rel="stylesheet" href="style.css">
 </head>
-<body data-platform="tizen">
-<div id="video-stage" aria-label="PS Link game video">
-  <object id="av-player" type="application/avplayer"></object>
-</div>
-<div id="playback-toolbar" class="playback-toolbar" hidden>
-  <p id="playback-status" role="status" aria-live="polite">
-    جارٍ تشغيل البث
-  </p>
-  <button id="playback-disconnect" type="button">
-    إيقاف البث
-  </button>
-</div>
+<body>
+  <div id="video-host"></div>
 
-<main class="shell">
-<header class="header">
-  <div class="brand-mark">PS</div>
-  <div>
-    <p class="eyebrow">PLAYSTATION LINK</p>
-    <h1>PS Link TV</h1>
-  </div>
-</header>
+  <div id="screen" class="hidden"></div>
+  <div id="regions" class="hidden"></div>
+  <div id="subtitle-cover" class="hidden"></div>
+  <div id="subtitle" class="hidden"><div id="subtitle-prev" class="hidden"><span id="subtitle-prev-text"></span></div><span id="subtitle-text"></span></div>
 
-<section class="pair-card">
-  <h2>ربط التلفاز</h2>
-  <p class="muted">تأكد من اتصال الهاتف والتلفاز بالشبكة نفسها، ثم أدخل بيانات الاتصال.</p>
-
-  <form id="pairing-form">
-    <label for="host">عنوان IP للهاتف</label>
-    <input id="host" name="host" type="text"
-      inputmode="decimal" autocomplete="off"
-      placeholder="192.168.1.20" required>
-
-    <label for="code">رمز الاقتران</label>
-    <input id="code" name="code" type="text"
-      inputmode="numeric" maxlength="20"
-      autocomplete="off" placeholder="000000" required>
-
-    <button id="connect" type="submit">اتصال</button>
-  </form>
-
-  <button id="disconnect" class="secondary" type="button" disabled>
-    قطع الاتصال
-  </button>
-
-  <p id="status" data-state="info" role="status" aria-live="polite">
-    بانتظار إدخال بيانات الاقتران
-  </p>
-</section>
-
-<section class="subtitle-card" aria-live="polite">
-  <p class="eyebrow">LIVE SUBTITLES</p>
-
-  <div id="subtitle" hidden>
-    <h2 id="game">PS Link</h2>
-    <p id="source" class="source"></p>
-    <p id="translation" class="translation"></p>
+  <div id="waiting" class="hidden">
+    <img class="logo" src="largeIcon.png" alt="">
+    <div class="waiting-title" data-i18n="waiting"></div>
+    <div class="waiting-hint" data-i18n="waitingHint"></div>
+    <div id="demo-button" class="button focused" data-i18n="demoButton"></div>
   </div>
 
-  <p id="empty-subtitle" class="muted">
-    ستظهر الترجمة هنا عند وصولها من الهاتف.
-  </p>
+  <div id="demo-badge" class="hidden"><b data-i18n="demoBadge"></b><span data-i18n="demoHint"></span></div>
 
-  <div id="captions" class="captions"></div>
+  <div id="panel">
+    <div class="title"><img class="logo" src="panel-icon.png" alt=""><span data-i18n="panelTitle"></span> <span id="app-version" class="muted" style="margin-left: 12px; font-weight: 400;"></span></div>
+    <div class="row"><span class="label" data-i18n="hdmi"></span><span><span id="st-hdmi">-</span> <span id="st-video" class="muted"></span></span></div>
+    <div class="row"><span class="label" data-i18n="server"></span><span id="st-server">-</span></div>
+    <div class="row"><span class="label" data-i18n="connection"></span><span id="st-conn">-</span></div>
+    <div class="row pslink-pairing-row"><label class="label" for="pslink-code" data-i18n="pairingCode">Pairing code</label><input id="pslink-code" type="text" inputmode="numeric" maxlength="6" autocomplete="off" autocorrect="off" spellcheck="false" data-i18n-placeholder="pairingCode" data-i18n-aria-label="pairingCode"><button id="pslink-connect" type="button" data-i18n="connect">Connect</button></div>
+    <div class="row"><span class="label" data-i18n="lastSubtitle"></span><span id="st-last" class="muted">-</span></div>
+    <div class="row"><span class="label" data-i18n="diagnostics"></span><span id="st-diag" class="muted">-</span></div>
+    <div class="keys" id="keys" data-i18n="keys"></div>
+  </div>
 
-  <p id="media-notice" class="notice" hidden>
-    وصلت بيانات الوسائط؛ بانتظار رابط تشغيل HLS من الهاتف.
-  </p>
-</section>
-
-<footer>PS Link — TV receiver preview</footer>
-</main>
-<script src="shared/tv-remote.js"></script>
+  <script src="config.js"></script>
+  <script src="$WEBAPIS/webapis/webapis.js"></script>
+  <script src="platform.js"></script>
+  <script src="i18n.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>

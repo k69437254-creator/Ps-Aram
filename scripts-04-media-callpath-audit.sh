@@ -83,11 +83,17 @@ exact_paths = [
     "tv/app/src/main/java/com/pslink/tv/TvMediaPlayer.kt",
     "tv/app/src/main/java/com/pslink/tv/TvReceiverActivity.kt",
     "receivers/tizen/app.js",
-    "receivers/tizen/pslink-client.js",
-    "receivers/tizen/media-player.js",
+    "receivers/tizen/index.html",
+    "receivers/tizen/config.js",
+    "receivers/tizen/i18n.js",
+    "receivers/tizen/platform.js",
+    "receivers/tizen/style.css",
     "receivers/webos/app.js",
-    "receivers/webos/pslink-client.js",
-    "receivers/webos/media-player.js",
+    "receivers/webos/index.html",
+    "receivers/webos/config.js",
+    "receivers/webos/i18n.js",
+    "receivers/webos/platform.js",
+    "receivers/webos/style.css",
 ]
 
 # Add all tracked Roku and Xbox receiver source files.

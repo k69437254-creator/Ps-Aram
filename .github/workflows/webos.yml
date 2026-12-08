@@ -46,6 +46,7 @@ jobs:
         run: |
           node receivers/webos/tests/receiver.test.js
           node receivers/webos/tests/back-button.test.js
+          node receivers/platform-tests/platform-app.test.js
 
       - name: Prepare clean production application
         shell: bash
@@ -57,19 +58,20 @@ jobs:
           OUT="$RUNNER_TEMP/webos-ipk"
 
           rm -rf "$STAGE" "$OUT"
-          mkdir -p "$STAGE/shared" "$OUT"
+          mkdir -p "$STAGE" "$OUT"
 
           FILES=(
             appinfo.json
             index.html
             icon.png
-            largeicon.png
-            app.css
+            largeIcon.png
             app.js
-            media-player.js
-            pslink-client.js
-            shared/pslink-spatial-captions.js
-            shared/tv-remote.js
+            config.js
+            i18n.js
+            platform.js
+            style.css
+            LICENSE-GameTranslator-AGPL-3.0.txt
+            NOTICE-GameTranslator.txt
           )
 
           for file in "${FILES[@]}"; do
@@ -128,13 +130,14 @@ jobs:
             appinfo.json
             index.html
             icon.png
-            largeicon.png
-            app.css
+            largeIcon.png
             app.js
-            media-player.js
-            pslink-client.js
-            shared/pslink-spatial-captions.js
-            shared/tv-remote.js
+            config.js
+            i18n.js
+            platform.js
+            style.css
+            LICENSE-GameTranslator-AGPL-3.0.txt
+            NOTICE-GameTranslator.txt
           )
 
           for file in "${REQUIRED[@]}"; do

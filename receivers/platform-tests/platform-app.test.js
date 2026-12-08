@@ -1,357 +1,81 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 "use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const root = path.resolve(__dirname, "../..");
 
-var assert = require("assert");
-var fs = require("fs");
-var path = require("path");
-var vm = require("vm");
-var root = path.resolve(__dirname, "../..");
+function read(p) { return fs.readFileSync(path.join(root, p), "utf8"); }
+function required(p) { assert(fs.statSync(path.join(root, p)).size > 0, "missing/empty " + p); }
 
-function loadClient(relativePath, pageLocation) {
-  var sockets = [];
-  var timers = [];
-  var now = 1000000;
+const tizen = ["config.xml", "index.html", "app.js", "config.js", "i18n.js", "platform.js", "style.css", "icon.png", "largeIcon.png", "panel-icon.png"];
+const webos = ["appinfo.json", "index.html", "app.js", "config.js", "i18n.js", "platform.js", "style.css", "icon.png", "largeIcon.png"];
+for (const f of tizen) required("receivers/tizen/" + f);
+for (const f of webos) required("receivers/webos/" + f);
 
-  function FakeWebSocket(url) {
-    this.url = url;
-    this.readyState = 0;
-    this.binaryType = "";
-    this.sent = [];
-    sockets.push(this);
+const ta = read("receivers/tizen/app.js");
+const wa = read("receivers/webos/app.js");
+for (const [platform, app] of [["tizen", ta], ["webos", wa]]) {
+  assert(app.includes("requestSseToken"), platform + " must exchange a pairing token");
+  assert(app.includes("/events-token"), platform + " missing token exchange endpoint");
+  assert(app.includes("/events?token="), platform + " missing tokenized EventSource URL");
+  assert(app.includes("SERVER_PORT = 8765"), platform + " must probe the PS-Link service port");
+  assert(app.includes("ps-link"), platform + " scanner must recognize PS-Link");
+  assert(app.includes("normalizePairingCode"), platform + " pairing code validation missing");
+  assert(app.includes("request.setRequestHeader('Content-Type', 'application/json')"), platform + " pairing code must be sent as JSON body");
+  assert(app.includes("tokenRefreshTimer"), platform + " must renew its SSE token before expiry");
+  assert(app.includes("if (server) showPanel(true); else showPanel(false);"), platform + " must expose pairing UI on first launch");
+  assert(!app.includes("8787"), platform + " must not use legacy GameTranslator port");
+}
+assert.equal(ta.replace("1.0.16", "1.0.X"), wa.replace("1.0.15", "1.0.X"), "Tizen/webOS shared GameTranslator overlay source must remain aligned");
+
+for (const platform of ["tizen", "webos"]) {
+  const locale = read("receivers/" + platform + "/i18n.js");
+  assert(locale.includes("ar:"), platform + " Arabic locale missing");
+  required("receivers/" + platform + "/LICENSE-GameTranslator-AGPL-3.0.txt");
+  required("receivers/" + platform + "/NOTICE-GameTranslator.txt");
+}
+
+const tizenPlatform = read("receivers/tizen/platform.js");
+const webosPlatform = read("receivers/webos/platform.js");
+assert(tizenPlatform.includes("tizen.tvwindow"), "Samsung must retain native Tizen HDMI behind-window API");
+assert(webosPlatform.includes("PalmServiceBridge"), "LG must retain native webOS HDMI input bridge");
+assert(tizenPlatform.includes("BEHIND"), "Samsung HDMI must remain behind the app overlay");
+assert(webosPlatform.includes("ext://hdmi"), "LG must retain its physical HDMI source selection");
+assert.equal(webosPlatform.split("localAddress: function (callback)").length - 1, 1);
+assert.equal(tizenPlatform.split("localAddress: function (callback)").length - 1, 1);
+
+const thtml = read("receivers/tizen/index.html");
+const whtml = read("receivers/webos/index.html");
+for (const [platform, html] of [["tizen", thtml], ["webos", whtml]]) {
+  assert(html.includes('id="pslink-code"'), platform + " pair code field missing");
+  assert(html.includes('id="pslink-connect"'), platform + " pair button missing");
+  for (const asset of ["config.js", "platform.js", "i18n.js", "app.js"]) {
+    assert(html.includes('src="' + asset + '"'), platform + " missing script " + asset);
   }
-
-  FakeWebSocket.prototype.send = function (value) {
-    this.sent.push(value);
-  };
-  FakeWebSocket.prototype.open = function () {
-    this.readyState = 1;
-    if (this.onopen) this.onopen();
-  };
-  FakeWebSocket.prototype.message = function (data) {
-    if (this.onmessage) this.onmessage({ data: data });
-  };
-  FakeWebSocket.prototype.close = function (code, reason) {
-    this.readyState = 3;
-    this.closeCode = code;
-    this.closeReason = reason;
-    if (this.onclose) this.onclose({ code: code, reason: reason });
-  };
-
-  var context = {
-    module: { exports: {} },
-    exports: {},
-    WebSocket: FakeWebSocket,
-    URL: URL,
-    Date: { now: function () { return now; } },
-    location: pageLocation,
-    setTimeout: function (callback, delay) {
-      var timer = { callback: callback, delay: delay, cancelled: false };
-      timers.push(timer);
-      return timer;
-    },
-    clearTimeout: function (timer) {
-      if (timer) timer.cancelled = true;
-    }
-  };
-
-  vm.createContext(context);
-  vm.runInContext(
-    fs.readFileSync(path.join(root, "receivers", relativePath), "utf8"),
-    context,
-    { filename: relativePath }
-  );
-
-  return {
-    Receiver: context.module.exports,
-    context: context,
-    sockets: sockets,
-    timers: timers,
-    advanceTime: function (milliseconds) { now += milliseconds; }
-  };
+  assert(html.includes('href="style.css"'), platform + " missing original style sheet");
 }
 
-function requireMethod(object, method, label) {
-  assert.strictEqual(typeof object[method], "function", label + " missing " + method);
+const tizenManifest = read("receivers/tizen/config.xml");
+assert(tizenManifest.includes('package="PsLinkTv01"'));
+assert(tizenManifest.includes('required_version="3.0"'));
+const webosManifest = JSON.parse(read("receivers/webos/appinfo.json"));
+assert.equal(webosManifest.id, "com.pslink.tvreceiver");
+assert.equal(webosManifest.type, "web");
+assert.equal(webosManifest.main, "index.html");
+assert(Array.isArray(webosManifest.requiredACG));
+assert(webosManifest.version && webosManifest.version !== "1.0.14");
+
+const server = read("mobile/src/main/java/com/pslink/mobile/capture/PhoneReceiverServer.kt");
+for (const marker of ["get(\"/hello\")", "post(\"/events-token\")", "get(\"/events\")", "GAME_TRANSLATOR_TOKEN_TTL_MS", "publishGameTranslatorOcrCaptions"]) {
+  assert(server.includes(marker), "PhoneReceiverServer missing " + marker);
 }
+assert(server.includes("PairingCode.normalize(it.optString(\"code\"))"));
+assert(server.includes("Channel<String>(Channel.CONFLATED)"));
+assert(server.includes("gameTranslatorTokens.size >= MAX_SESSIONS"));
+assert(server.includes("fun acquireOcr("));
+assert(server.includes("fun acquireHls("));
+assert(server.includes("serverOwners"));
 
-function verifyTransportBehavior(name) {
-  var harness = loadClient(name + "/pslink-client.js", {
-    protocol: "http:",
-    origin: "http://tv.local"
-  });
-  var Receiver = harness.Receiver;
-  var shared = loadClient("web/pslink-client.js", {
-    protocol: "http:",
-    origin: "http://tv.local"
-  }).Receiver;
-
-  assert.strictEqual(Receiver.PROTOCOL_VERSION, shared.PROTOCOL_VERSION,
-    name + " protocol version differs from shared transport");
-  ["parseMediaPacket", "normalizePairingCode"].forEach(function (method) {
-    requireMethod(Receiver, method, name);
-    requireMethod(shared, method, "shared transport");
-    requireMethod(Receiver.prototype, method === "parseMediaPacket" ? "connect" : "disconnect", name);
-  });
-  ["connect", "disconnect", "configureMedia", "getConnectionState", "isReady"]
-    .forEach(function (method) {
-    requireMethod(Receiver.prototype, method, name);
-    requireMethod(shared.prototype, method, "shared transport");
-  });
-
-  assert.strictEqual(Receiver.normalizePairingCode("١٢٣٤٥٦"), "123456");
-  assert.strictEqual(Receiver.normalizePairingCode("۱۲۳۴۵۶"), "123456");
-  assert.strictEqual(Receiver.normalizePairingCode("12345"), null);
-  assert.strictEqual(Receiver.normalizePairingCode("12x456"), null);
-
-  if (typeof Receiver.resolveSocketUrl === "function") {
-    assert.strictEqual(
-      Receiver.resolveSocketUrl("192.168.1.5", { protocol: "http:" }),
-      "ws://192.168.1.5:8765/subtitle"
-    );
-    assert.strictEqual(
-      Receiver.resolveSocketUrl("tv.example", { protocol: "https:" }),
-      "wss://tv.example/subtitle"
-    );
-    assert.throws(function () {
-      Receiver.resolveSocketUrl("ws://tv.example:8765/subtitle", { protocol: "https:" });
-    }, /WSS|آمن/);
-    assert.throws(function () {
-      Receiver.resolveSocketUrl("wss://tv.example/other", { protocol: "https:" });
-    });
-    assert.throws(function () {
-      Receiver.resolveSocketUrl("tv.example/path", { protocol: "http:" });
-    });
-    assert.strictEqual(
-      Receiver.normalizeStreamUrl("http://phone.local/hls/index.m3u8", {
-        protocol: "https:", origin: "https://receiver.example"
-      }),
-      "https://receiver.example/hls/index.m3u8"
-    );
-  } else {
-    assert.strictEqual(
-      Receiver.normalizeStreamUrl("http://phone.local/hls/index.m3u8", {
-        protocol: "https:", origin: "https://receiver.example"
-      }),
-      null
-    );
-  }
-  assert.strictEqual(
-    Receiver.normalizeStreamUrl("http://phone.local/private/file.m3u8", {
-      protocol: "https:", origin: "https://receiver.example"
-    }),
-    null
-  );
-  assert.strictEqual(
-    Receiver.normalizeStreamUrl("javascript:alert(1)", { protocol: "http:" }),
-    null
-  );
-  assert.strictEqual(
-    Receiver.normalizeStreamUrl("http://user:pass@phone.local/hls/index.m3u8", { protocol: "http:" }),
-    null
-  );
-  assert.strictEqual(
-    Receiver.normalizeStreamUrl("http://@phone.local/hls/index.m3u8", { protocol: "http:" }),
-    null
-  );
-
-  var observed = { ready: [], subtitles: [], streams: [], media: [], errors: [] };
-  var receiver = new Receiver({
-    onReady: function (value) { observed.ready.push(value); },
-    onSubtitle: function (value) { observed.subtitles.push(value); },
-    onStreamUrl: function (value) { observed.streams.push(value); },
-    onMediaPacket: function (value) { observed.media.push(value); },
-    onError: function (value) { observed.errors.push(value); }
-  });
-
-  receiver.connect("192.168.1.5", "١٢٣٤٥٦");
-  assert.strictEqual(harness.sockets.length, 1);
-  var socket = harness.sockets[0];
-  assert.strictEqual(socket.url, "ws://192.168.1.5:8765/subtitle");
-  assert.strictEqual(receiver.getConnectionState(), "connecting");
-  assert.strictEqual(receiver.isReady(), false);
-  receiver.configureMedia(1920, 1080, 0, 30);
-  socket.open();
-  assert.strictEqual(receiver.getConnectionState(), "authenticating");
-
-  var auth = JSON.parse(socket.sent[0]);
-  assert.strictEqual(auth.v, Receiver.PROTOCOL_VERSION);
-  assert.strictEqual(auth.kind, "auth");
-  assert.strictEqual(auth.code, "123456");
-  assert.strictEqual(auth.sessionId, receiver.sessionId);
-
-  socket.message(JSON.stringify({
-    v: Receiver.PROTOCOL_VERSION, kind: "ready", sessionId: "stale-session"
-  }));
-  assert.strictEqual(receiver.isReady(), false,
-    "ready from a different session must be ignored");
-  socket.message(JSON.stringify({
-    v: Receiver.PROTOCOL_VERSION, kind: "ready",
-    sessionId: receiver.sessionId
-  }));
-  assert.strictEqual(observed.ready[observed.ready.length - 1], true);
-  assert.strictEqual(receiver.getConnectionState(), "ready");
-  assert.strictEqual(receiver.isReady(), true);
-  var heartbeatTimer = harness.timers.find(function (timer) {
-    return !timer.cancelled && timer.delay === 15000;
-  });
-  assert(heartbeatTimer, "ready connection must schedule a heartbeat");
-  heartbeatTimer.callback();
-  assert(socket.sent.some(function (item) {
-    return typeof item === "string" && JSON.parse(item).kind === "heartbeat";
-  }), "heartbeat must be sent over the active socket");
-  assert(socket.sent.some(function (item) {
-    var message = typeof item === "string" ? JSON.parse(item) : {};
-    return message.kind === "heartbeat" && message.sessionId === receiver.sessionId;
-  }), "heartbeat must carry the active session ID");
-  socket.message(JSON.stringify({
-    v: Receiver.PROTOCOL_VERSION,
-    kind: "heartbeat_ack",
-    sessionId: receiver.sessionId
-  }));
-  assert.strictEqual(receiver.isReady(), true);
-  assert(socket.sent.some(function (item) {
-    return typeof item === "string" && JSON.parse(item).kind === "media_config";
-  }), "media configuration must be replayed after authentication");
-
-  socket.message(JSON.stringify({
-    v: Receiver.PROTOCOL_VERSION,
-    kind: "subtitle",
-    sessionId: receiver.sessionId,
-    id: "caption-1",
-    source: "Hello",
-    translation: "مرحباً"
-  }));
-  assert.strictEqual(observed.subtitles.length, 1);
-  assert.strictEqual(observed.subtitles[0].translation, "مرحباً");
-  assert(socket.sent.some(function (item) {
-    if (typeof item !== "string") return false;
-    var message = JSON.parse(item);
-    return message.kind === "ack" && message.sessionId === receiver.sessionId;
-  }), "subtitle receipt must be acknowledged");
-
-  socket.message(JSON.stringify({
-    v: Receiver.PROTOCOL_VERSION,
-    kind: "stream_url",
-    sessionId: "stale-session",
-    url: "http://192.168.1.5/hls/stale.m3u8"
-  }));
-  assert.strictEqual(observed.streams.length, 0,
-    "stream URLs from a different session must be ignored");
-  socket.message(JSON.stringify({
-    v: Receiver.PROTOCOL_VERSION,
-    kind: "stream_url",
-    sessionId: receiver.sessionId,
-    url: "http://192.168.1.5/hls/index.m3u8"
-  }));
-  assert.strictEqual(observed.streams.length, 1);
-  assert.strictEqual(observed.streams[0].url, "http://192.168.1.5/hls/index.m3u8");
-
-  var mediaBuffer = vm.runInContext(
-    "(function(){var b=new ArrayBuffer(32);var d=new DataView(b);" +
-    "d.setUint32(0,0x50534C4D,false);d.setUint8(4,1);d.setUint8(5,1);" +
-    "d.setUint16(6,1,false);d.setUint32(8,0,false);d.setUint32(12,1000000000,false);" +
-    "d.setInt32(16,0,false);d.setInt32(20,0,false);d.setUint32(24,4,false);" +
-    "new Uint8Array(b,28).set([1,2,3,4]);return b;})()",
-    harness.context
-  );
-  socket.message(mediaBuffer);
-  assert.strictEqual(observed.media.length, 1);
-  assert.strictEqual(observed.media[0].type, "video");
-  assert.strictEqual(observed.media[0].keyFrame, true);
-
-  socket.close(1006, "network lost");
-  assert.strictEqual(receiver.getConnectionState(), "disconnected");
-  var reconnectTimer = harness.timers.find(function (timer) {
-    return !timer.cancelled && timer.delay === 1000;
-  });
-  assert(reconnectTimer, "unexpected close must schedule bounded reconnect");
-  receiver.disconnect();
-  assert.strictEqual(reconnectTimer.cancelled, true,
-    "manual disconnect must cancel a pending reconnect");
-  assert.strictEqual(receiver.getConnectionState(), "disconnected");
-  assert.strictEqual(receiver.closedByUser, true);
-}
-
-function verifyHeartbeatTimeout(name) {
-  var harness = loadClient(name + "/pslink-client.js", {
-    protocol: "http:",
-    origin: "http://tv.local"
-  });
-  var receiver = new harness.Receiver();
-  receiver.connect("192.168.1.5", "123456");
-  var socket = harness.sockets[0];
-  socket.open();
-  socket.message(JSON.stringify({
-    v: receiver.constructor.PROTOCOL_VERSION,
-    kind: "ready",
-    sessionId: receiver.sessionId
-  }));
-
-  var heartbeatTimer = harness.timers.find(function (timer) {
-    return !timer.cancelled && timer.delay === 15000;
-  });
-  assert(heartbeatTimer, name + " must start a heartbeat after readiness");
-  harness.advanceTime(45000);
-  heartbeatTimer.callback();
-  assert.strictEqual(socket.closeCode, 4000, name + " must close a stale heartbeat");
-  assert.strictEqual(receiver.getConnectionState(), "disconnected");
-
-  var reconnectTimer = harness.timers.find(function (timer) {
-    return !timer.cancelled && timer.delay === 1000;
-  });
-  assert(reconnectTimer, name + " must reconnect after heartbeat timeout");
-  receiver.disconnect();
-  assert.strictEqual(reconnectTimer.cancelled, true);
-}
-
-["tizen", "webos"].forEach(function (name) {
-  var dir = path.join(root, "receivers", name);
-  ["index.html", "app.css", "app.js", "pslink-client.js", "media-player.js", "README.md"]
-    .forEach(function (file) {
-      assert(fs.existsSync(path.join(dir, file)), name + " missing " + file);
-    });
-
-  var html = fs.readFileSync(path.join(dir, "index.html"), "utf8");
-  var app = fs.readFileSync(path.join(dir, "app.js"), "utf8");
-  var player = fs.readFileSync(path.join(dir, "media-player.js"), "utf8");
-  ["pairing-form", "host", "code", "status", "translation", "captions"]
-    .forEach(function (id) {
-      assert(html.indexOf('id="' + id + '"') !== -1, name + " missing UI element " + id);
-    });
-  ["PSLinkReceiver", "onStatus", "onReady", "onError", "onSubtitle", "onCaptions",
-    "onMediaPacket", "onStreamUrl", "mediaPlayer.start(stream.url)",
-    "receiver.connect(host, code)", "disconnect"]
-    .forEach(function (token) {
-      assert(app.indexOf(token) !== -1, name + " missing adapter behavior " + token);
-    });
-
-  assert(player.indexOf("PSLinkMediaPlayer") !== -1, name + " media adapter missing");
-  if (name === "tizen") assert(player.indexOf("prepareAsync") !== -1, "Tizen AVPlay adapter missing prepareAsync");
-  if (name === "webos") assert(player.indexOf("game-video") !== -1, "webOS HTML media element missing");
-  assert(html.indexOf('src="pslink-client.js"') !== -1, name + " does not load packaged transport client");
-  assert(html.indexOf('src="shared/pslink-spatial-captions.js"') !== -1, name + " does not load self-contained spatial captions");
-  assert(html.indexOf('src="shared/tv-remote.js"') !== -1, name + " does not load self-contained remote helper");
-  ["pslink-spatial-captions.js", "tv-remote.js"].forEach(function (sharedFile) {
-    var canonical = fs.readFileSync(path.join(root, "receivers/shared", sharedFile), "utf8");
-    var packaged = fs.readFileSync(path.join(dir, "shared", sharedFile), "utf8");
-    assert.strictEqual(packaged, canonical, name + " packaged shared/" + sharedFile + " is out of sync");
-  });
-  assert(app.indexOf("if (!streamUrlReceived)") !== -1, name + " HLS notification guard missing");
-  assert(app.indexOf("streamUrlReceived = true;") !== -1, name + " HLS received state missing");
-  verifyTransportBehavior(name);
-});
-
-["web", "xbox-edge"].forEach(verifyTransportBehavior);
-["web", "tizen", "webos", "xbox-edge"].forEach(verifyHeartbeatTimeout);
-
-var tizenManifest = fs.readFileSync(path.join(root, "receivers", "tizen", "config.xml"), "utf8");
-var webosManifest = JSON.parse(fs.readFileSync(path.join(root, "receivers", "webos", "appinfo.json"), "utf8"));
-assert(tizenManifest.indexOf("tv-samsung") !== -1, "Tizen target metadata missing");
-assert(tizenManifest.indexOf("index.html") !== -1, "Tizen entry point missing");
-assert(tizenManifest.indexOf("privilege/avplay") !== -1, "Tizen AVPlay privilege missing");
-assert.strictEqual(webosManifest.type, "web");
-assert.strictEqual(webosManifest.main, "index.html");
-assert(webosManifest.id, "webOS application id missing");
-
-console.log("PS Link Tizen/webOS protocol, security URL, callback, and HLS adapter tests passed.");
-console.log("Note: these automated tests do not build vendor packages or validate physical media decoding.");
+console.log("PS-Link Samsung Tizen / LG webOS HDMI overlay assets and authenticated SSE bridge checks passed.");
+console.log("These source-contract checks do not replace physical Samsung/LG HDMI input validation.");

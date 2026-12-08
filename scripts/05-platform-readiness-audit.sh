@@ -15,10 +15,14 @@ check Shared-core core/shared/build.gradle.kts
 check Gradle-settings settings.gradle.kts
 check Tizen-app receivers/tizen/app.js
 check Tizen-HTML receivers/tizen/index.html
-check Tizen-client receivers/tizen/pslink-client.js
+check Tizen-platform receivers/tizen/platform.js
+check Tizen-config receivers/tizen/config.js
+check Tizen-shared-captions receivers/tizen/shared/pslink-spatial-captions.js
 check webOS-app receivers/webos/app.js
 check webOS-HTML receivers/webos/index.html
-check webOS-client receivers/webos/pslink-client.js
+check webOS-platform receivers/webos/platform.js
+check webOS-config receivers/webos/config.js
+check webOS-shared-captions receivers/webos/shared/pslink-spatial-captions.js
 check Roku-source receivers/roku/source
 check Xbox-Edge-client receivers/xbox-edge/pslink-client.js
 check Web-receiver receivers/web

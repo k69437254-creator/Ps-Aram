@@ -100,8 +100,15 @@ class CaptionOverlayRepairTests(unittest.TestCase):
 
         self.assertTrue(HAS_OCR_FAILURE_CLEAR(source))
 
+        cancellation_catch = source.find(
+            "catch (cancelled: CancellationException) {",
+        )
+        if cancellation_catch < 0:
+            self.fail("OCR cancellation catch not found")
+
         catch_start = source.find(
             "catch (error: Exception) {",
+            cancellation_catch,
         )
         if catch_start < 0:
             self.fail("OCR catch block not found")

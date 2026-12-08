@@ -10,6 +10,8 @@ import com.pslink.core.BoundedByteAccumulator
 import com.pslink.core.SubtitlePacket
 import com.pslink.core.PsLinkProtocol
 import com.pslink.mobile.LiveGameTranslator
+import com.metallic.chiaki.BuildConfig
+import android.content.Context
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -17,6 +19,7 @@ import io.ktor.server.application.call
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.request.receiveChannel
 import io.ktor.server.response.respondText
+import io.ktor.server.response.respondTextWriter
 import io.ktor.server.routing.post
 import io.ktor.server.routing.options
 import io.ktor.server.application.install
@@ -78,6 +81,12 @@ private data class PendingBoundBroadcast(
     val targets: List<Pair<DefaultWebSocketServerSession, ActivePhoneSession>>
 )
 
+private data class GameTranslatorSseToken(
+    val clientIp: String,
+    val expiresAtMs: Long,
+    val events: Channel<String>
+)
+
 private suspend fun ApplicationCall.respondWebReceiverAsset(
     assets: Map<String, ByteArray>,
     assetName: String,
@@ -115,12 +124,14 @@ private suspend fun ApplicationCall.respondWebReceiverAsset(
  * WebSocket pairing and HLS HTTP files share the existing PS Link port.
  */
 class PhoneReceiverServer(
+    // PSLINK_GAMETRANSLATOR_HDMI_SSE_BRIDGE_V1
     pairingCode: String,
     private val hlsDirectory: File,
     allowedOrigins: String = "",
     publicBaseUrl: String = "",
-    private val webReceiverAssets: Map<String, ByteArray> = emptyMap()
+    webReceiverAssets: Map<String, ByteArray> = emptyMap()
 ) {
+    @Volatile private var webReceiverAssets: Map<String, ByteArray> = webReceiverAssets
     private val normalizedCode = requireNotNull(PairingCode.normalize(pairingCode)) {
         "Phone receiver pairing code must contain exactly six digits"
     }
@@ -167,6 +178,10 @@ class PhoneReceiverServer(
     private val subtitleHistory = mutableListOf<Pair<Long, String>>()
     private var subtitleSequence = 0L
     private var lastPublishedCaptionText = ""
+    private var lastGameTranslatorSseTimestampNs = 0L
+    private val gameTranslatorTokens = ConcurrentHashMap<String, GameTranslatorSseToken>()
+    @Volatile private var gameTranslatorOcrActive = false
+    @Volatile private var latestGameTranslatorSseEvent = "event: clear\ndata: {}\n\n"
     private var lastCaptionBroadcastTimestampNs = 0L
     private var engine: ApplicationEngine? = null
     @Volatile private var serverScope: CoroutineScope? = null
@@ -236,6 +251,127 @@ class PhoneReceiverServer(
                     timeoutMillis = SESSION_IDLE_TIMEOUT_MS
                 }
                 routing {
+                    // GameTranslator-derived HDMI overlay app bridge. The 6-digit code is
+                    // exchanged in a bounded POST body for a random, IP-bound SSE token.
+                    get("/hello") {
+                        allowGameTranslatorCors(call)
+                        call.respondText(
+                            JSONObject()
+                                .put("service", "GameTranslator")
+                                .put("brand", "PS-Link")
+                                .put("active", gameTranslatorOcrActive)
+                                .put("protocol", "pslink-sse-v1")
+                                .toString(),
+                            ContentType.Application.Json,
+                            HttpStatusCode.OK
+                        )
+                    }
+                    options("/events-token") {
+                        allowGameTranslatorCors(call)
+                        call.respond(HttpStatusCode.NoContent)
+                    }
+                    post("/events-token") {
+                        allowGameTranslatorCors(call)
+                        val ip = call.request.local.remoteHost
+                        val origin = call.request.headers["Origin"]
+                        if (!isGameTranslatorOriginAllowed(origin)) {
+                            pairingAttempts.recordFailure(ip, monotonicMillis())
+                            call.respond(HttpStatusCode.Forbidden)
+                            return@post
+                        }
+                        if (!pairingAttempts.isAllowed(ip, monotonicMillis())) {
+                            call.respond(HttpStatusCode.TooManyRequests)
+                            return@post
+                        }
+                        val body = receiveLimitedJson(call, 512)
+                        if (body === LimitedJsonBody.TooLarge) {
+                            pairingAttempts.recordFailure(ip, monotonicMillis())
+                            call.respond(HttpStatusCode.PayloadTooLarge)
+                            return@post
+                        }
+                        val request = (body as? LimitedJsonBody.Parsed)?.value
+                        val supplied = request?.let { PairingCode.normalize(it.optString("code")) }
+                        if (supplied == null || supplied != normalizedCode) {
+                            pairingAttempts.recordFailure(ip, monotonicMillis())
+                            call.respond(HttpStatusCode.Unauthorized)
+                            return@post
+                        }
+                        // Keep one token per TV IP and cap total live TV clients. The map lock
+                        // makes the quota check + insertion atomic under concurrent token requests.
+                        val token = newGameTranslatorToken()
+                        val eventChannel = Channel<String>(Channel.CONFLATED)
+                        val tokenAccepted = synchronized(gameTranslatorTokens) {
+                            pruneGameTranslatorTokens()
+                            gameTranslatorTokens.entries.toList().forEach { (oldToken, oldValue) ->
+                                if (oldValue.clientIp == ip && gameTranslatorTokens.remove(oldToken, oldValue)) {
+                                    oldValue.events.close()
+                                }
+                            }
+                            if (gameTranslatorTokens.size >= MAX_SESSIONS) {
+                                false
+                            } else {
+                                gameTranslatorTokens[token] = GameTranslatorSseToken(
+                                    clientIp = ip,
+                                    expiresAtMs = monotonicMillis() + GAME_TRANSLATOR_TOKEN_TTL_MS,
+                                    events = eventChannel
+                                )
+                                true
+                            }
+                        }
+                        if (!tokenAccepted) {
+                            eventChannel.close()
+                            pairingAttempts.recordFailure(ip, monotonicMillis())
+                            call.respond(HttpStatusCode.TooManyRequests)
+                            return@post
+                        }
+                        pairingAttempts.recordSuccess(ip)
+                        call.respondText(
+                            JSONObject().put("token", token).put("expiresInSeconds", GAME_TRANSLATOR_TOKEN_TTL_MS / 1000L).toString(),
+                            ContentType.Application.Json,
+                            HttpStatusCode.OK
+                        )
+                    }
+                    options("/events") {
+                        allowGameTranslatorCors(call)
+                        call.respond(HttpStatusCode.NoContent)
+                    }
+                    get("/events") {
+                        allowGameTranslatorCors(call)
+                        val tokenValue = call.request.queryParameters["token"].orEmpty()
+                        if (!TOKEN_HEX.matches(tokenValue)) {
+                            call.respond(HttpStatusCode.Unauthorized)
+                            return@get
+                        }
+                        val token = gameTranslatorTokens[tokenValue]
+                        val ip = call.request.local.remoteHost
+                        if (token == null || token.clientIp != ip || token.expiresAtMs <= monotonicMillis()) {
+                            gameTranslatorTokens.remove(tokenValue)?.events?.close()
+                            call.respond(HttpStatusCode.Unauthorized)
+                            return@get
+                        }
+                        call.response.headers.append(HttpHeaders.CacheControl, "no-cache, no-store, must-revalidate")
+                        call.response.headers.append("X-Accel-Buffering", "no")
+                        call.respondTextWriter(
+                            contentType = ContentType.parse("text/event-stream; charset=utf-8"),
+                            status = HttpStatusCode.OK
+                        ) {
+                            write("retry: 2500\n\n")
+                            flush()
+                            if (gameTranslatorOcrActive) token.events.trySend(latestGameTranslatorSseEvent)
+                            while (token.expiresAtMs > monotonicMillis()) {
+                                val next = withTimeoutOrNull(15_000L) { token.events.receiveCatching() }
+                                if (next == null) {
+                                    write(": keep-alive\n\n")
+                                    flush()
+                                } else if (next.isClosed) {
+                                    break
+                                } else {
+                                    write(next.getOrThrow())
+                                    flush()
+                                }
+                            }
+                        }
+                    }
                     // Phone-hosted Samsung/browser receiver. The page, WebSocket and HLS
                     // share one local HTTP origin, avoiding mixed-content WSS requirements.
                     get("/tv") {
@@ -611,6 +747,7 @@ class PhoneReceiverServer(
                     }
                 }
             }.start(wait = false)
+            gameTranslatorOcrActive = desiredGameTranslatorOcrActive.get()
             activeServer = this
         } catch (error: Exception) {
             stopping.set(true)
@@ -641,6 +778,78 @@ class PhoneReceiverServer(
                 .toString()))
             close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, code))
         }
+    }
+
+    private fun allowGameTranslatorCors(call: ApplicationCall) {
+        call.response.headers.append(HttpHeaders.AccessControlAllowOrigin, "*")
+        call.response.headers.append(HttpHeaders.AccessControlAllowMethods, "GET, POST, OPTIONS")
+        call.response.headers.append(HttpHeaders.AccessControlAllowHeaders, "Content-Type")
+        call.response.headers.append(HttpHeaders.CacheControl, "no-store")
+    }
+
+    private fun isGameTranslatorOriginAllowed(origin: String?): Boolean {
+        if (origin.isNullOrBlank() || origin.equals("null", ignoreCase = true)) return true
+        if (origin.startsWith("file://", ignoreCase = true) || origin.startsWith("app://", ignoreCase = true)) return true
+        if (origin.matches(Regex("(?i)^https?://(localhost|127\\.0\\.0\\.1)(:[0-9]{1,5})?$"))) return true
+        return isOriginAllowed(origin)
+    }
+
+    private fun pruneGameTranslatorTokens() {
+        val now = monotonicMillis()
+        for ((key, value) in gameTranslatorTokens.entries) {
+            if (value.expiresAtMs <= now && gameTranslatorTokens.remove(key, value)) {
+                value.events.close()
+            }
+        }
+    }
+
+    private fun newGameTranslatorToken(): String {
+        val bytes = ByteArray(32)
+        SecureRandom().nextBytes(bytes)
+        return bytes.joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    }
+
+    @Synchronized private fun publishGameTranslatorOcrCaptions(
+        lines: List<LiveGameTranslator.CaptionLine>,
+        timestampNs: Long
+    ): Boolean {
+        if (serverScope == null || timestampNs <= 0L) return false
+        val ocr = lines.asSequence()
+            .filter { it.sourceType == LiveGameTranslator.CaptionSource.OCR }
+            .filter { it.translated.isNotBlank() }
+            .take(8)
+            .toList()
+        val event = if (ocr.isEmpty()) {
+            "event: clear\ndata: {}\n\n"
+        } else {
+            val text = ocr.joinToString("\n") { it.translated.trim().take(1000) }.take(4000)
+            fun coordinate(value: Float) = (value.coerceIn(0f, 1f) * 200f).toInt() / 200f
+            val left = coordinate(ocr.minOf { it.left })
+            val top = coordinate(ocr.minOf { it.top })
+            val right = coordinate(ocr.maxOf { it.right })
+            val bottom = coordinate(ocr.maxOf { it.bottom })
+            val box = JSONObject()
+                .put("left", left.toDouble())
+                .put("top", top.toDouble())
+                .put("right", right.toDouble())
+                .put("bottom", bottom.toDouble())
+            val payload = JSONObject()
+                .put("text", text)
+                .put("duration", (2_000 + text.length * 60).coerceAtMost(8_000))
+                .put("box", box)
+                .put("source", box)
+                .put("paragraphs", true)
+                .put("line", 0)
+                .put("sourceType", "ocr")
+            "event: subtitle\ndata: ${payload}\n\n"
+        }
+        val changed = event != latestGameTranslatorSseEvent
+        if (!changed && timestampNs - lastGameTranslatorSseTimestampNs < 4_000_000_000L) return true
+        latestGameTranslatorSseEvent = event
+        lastGameTranslatorSseTimestampNs = timestampNs
+        pruneGameTranslatorTokens()
+        gameTranslatorTokens.values.forEach { it.events.trySend(event) }
+        return true
     }
 
     private fun monotonicMillis(): Long = System.nanoTime() / 1_000_000L
@@ -836,7 +1045,13 @@ class PhoneReceiverServer(
 
     @Synchronized fun stop() {
         stopping.set(true)
-        if (activeServer === this) activeServer = null
+        synchronized(ownerLock) {
+            if (activeServer === this) {
+                activeServer = null
+                serverOwners.clear()
+                desiredGameTranslatorOcrActive.set(false)
+            }
+        }
         val stoppingEngine = engine
         engine = null
         val stoppingScope = serverScope
@@ -844,6 +1059,9 @@ class PhoneReceiverServer(
         broadcastChannel?.close()
         broadcastChannel = null
         broadcastWorker = null
+        gameTranslatorTokens.values.forEach { it.events.close() }
+        gameTranslatorTokens.clear()
+        gameTranslatorOcrActive = false
         stoppingScope?.cancel()
         lastCaptionBroadcastTimestampNs = 0L
         streamAvailable.set(false)
@@ -877,9 +1095,106 @@ class PhoneReceiverServer(
         const val MAX_SESSIONS = 8
         const val MAX_CONNECTIONS = 16
         const val SESSION_IDLE_TIMEOUT_MS = 90_000L
+        // PSLINK_GAME_TRANSLATOR_SHARED_SERVER_LEASES_V1
+        const val GAME_TRANSLATOR_TOKEN_TTL_MS = 12L * 60L * 60L * 1000L
+        private val TOKEN_HEX = Regex("^[a-f0-9]{64}$")
+        private const val OWNER_HLS = "hls"
+        private val desiredGameTranslatorOcrActive = AtomicBoolean(false)
+        private val ownerLock = Any()
+        private val serverOwners = LinkedHashSet<String>()
 
         @Volatile
         private var activeServer: PhoneReceiverServer? = null
+
+        /** Stable six-digit credential shared with the existing TranslationActivity receiver UI. */
+        fun getOrCreatePairingCode(context: Context): String {
+            val prefs = context.applicationContext.getSharedPreferences("pslink_phone_receiver", Context.MODE_PRIVATE)
+            val existing = PairingCode.normalize(prefs.getString("code", "").orEmpty())
+            if (existing != null) return existing
+            val generated = SecureRandom().nextInt(1_000_000).toString().padStart(6, '0')
+            prefs.edit().putString("code", generated).apply()
+            return generated
+        }
+
+        /**
+         * Acquire the shared phone HTTP/WebSocket service. OCR and MediaProjection/HLS own
+         * independent leases, so stopping one feature cannot close the other's receiver.
+         */
+        fun acquire(
+            context: Context,
+            owner: String,
+            pairingCode: String,
+            hlsDirectory: File = File(context.applicationContext.cacheDir, "pslink-hls"),
+            allowedOrigins: String = BuildConfig.PSLINK_ALLOWED_ORIGINS,
+            publicBaseUrl: String = BuildConfig.PSLINK_PUBLIC_BASE_URL,
+            webReceiverAssets: Map<String, ByteArray> = emptyMap()
+        ): PhoneReceiverServer {
+            require(owner.isNotBlank()) { "Phone receiver owner must not be blank" }
+            val normalized = requireNotNull(PairingCode.normalize(pairingCode)) {
+                "Phone receiver pairing code must contain exactly six digits"
+            }
+            synchronized(ownerLock) {
+                val existing = activeServer
+                if (existing != null) {
+                    require(existing.normalizedCode == normalized) {
+                        "A phone receiver is already active with a different pairing code"
+                    }
+                    if (webReceiverAssets.isNotEmpty()) existing.webReceiverAssets = webReceiverAssets
+                    serverOwners.add(owner)
+                    return existing
+                }
+                val created = PhoneReceiverServer(
+                    normalized,
+                    hlsDirectory,
+                    allowedOrigins,
+                    publicBaseUrl,
+                    webReceiverAssets
+                )
+                created.start()
+                serverOwners.add(owner)
+                return created
+            }
+        }
+
+        fun acquireOcr(context: Context, owner: String, pairingCode: String): PhoneReceiverServer =
+            acquire(context, owner, pairingCode)
+
+        fun acquireHls(
+            context: Context,
+            pairingCode: String,
+            hlsDirectory: File,
+            webReceiverAssets: Map<String, ByteArray>
+        ): PhoneReceiverServer = acquire(
+            context,
+            OWNER_HLS,
+            pairingCode,
+            hlsDirectory,
+            BuildConfig.PSLINK_ALLOWED_ORIGINS,
+            BuildConfig.PSLINK_PUBLIC_BASE_URL,
+            webReceiverAssets
+        )
+
+        fun release(owner: String) {
+            synchronized(ownerLock) {
+                serverOwners.remove(owner)
+                if (serverOwners.isEmpty()) activeServer?.stop()
+            }
+        }
+
+        /** OCR-only state switch; audio translation never calls this method. */
+        fun setGameTranslatorOcrActive(active: Boolean) {
+            desiredGameTranslatorOcrActive.set(active)
+            activeServer?.gameTranslatorOcrActive = active
+            if (!active) activeServer?.publishGameTranslatorOcrCaptions(emptyList(), System.nanoTime())
+        }
+
+        /** Send only OCR captions to the GameTranslator HDMI-overlay applications. */
+        fun publishGameTranslatorOcrCaptions(
+            lines: List<LiveGameTranslator.CaptionLine>,
+            timestampNs: Long
+        ): Boolean = activeServer?.publishGameTranslatorOcrCaptions(lines, timestampNs) ?: false
+
+        fun isRunning(): Boolean = activeServer != null
 
         /**
          * Publish a subtitle to currently connected phone-side TV receivers.

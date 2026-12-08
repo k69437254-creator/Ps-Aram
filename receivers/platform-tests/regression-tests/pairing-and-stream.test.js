@@ -158,7 +158,7 @@ async function run() {
   // TEST 1: Pairing handshake — auth frame sent with correct version and code
   // =====================================================================
   await test("Pairing: auth frame sent with protocol v2 and normalized code", async () => {
-    const harness = loadReceiver("tizen/pslink-client.js", {
+    const harness = loadReceiver("web/pslink-client.js", {
       protocol: "http:",
       origin: "http://tv.local",
     });
@@ -193,7 +193,7 @@ async function run() {
   // TEST 2: media_config replayed after ready
   // =====================================================================
   await test("Pairing: media_config replayed after authentication", async () => {
-    const harness = loadReceiver("webos/pslink-client.js", {
+    const harness = loadReceiver("web/pslink-client.js", {
       protocol: "http:",
       origin: "http://tv.local",
     });
@@ -261,7 +261,7 @@ async function run() {
   // TEST 4: Subtitles/captions acknowledged with ACK
   // =====================================================================
   await test("Captions: subtitle packet acknowledged with kind=ack", async () => {
-    const harness = loadReceiver("tizen/pslink-client.js", {
+    const harness = loadReceiver("web/pslink-client.js", {
       protocol: "http:",
       origin: "http://tv.local",
     });
@@ -309,7 +309,7 @@ async function run() {
   // TEST 5: PSLM binary media packet parsed correctly
   // =====================================================================
   await test("Media: PSLM video packet parsed with keyframe and PTS", async () => {
-    const harness = loadReceiver("webos/pslink-client.js", {
+    const harness = loadReceiver("web/pslink-client.js", {
       protocol: "http:",
       origin: "http://tv.local",
     });
@@ -340,7 +340,7 @@ async function run() {
   // TEST 6: Reconnection scheduled on close, cancelled on manual disconnect
   // =====================================================================
   await test("Reconnect: unexpected close schedules bounded reconnect", async () => {
-    const harness = loadReceiver("tizen/pslink-client.js", {
+    const harness = loadReceiver("web/pslink-client.js", {
       protocol: "http:",
       origin: "http://tv.local",
     });
@@ -379,7 +379,7 @@ async function run() {
   });
 
   await test("URL: HTTPS page resolves host-only to wss:// without port", async () => {
-    const harness = loadReceiver("tizen/pslink-client.js", {
+    const harness = loadReceiver("web/pslink-client.js", {
       protocol: "https:",
       origin: "https://tv.example",
     });
@@ -391,7 +391,7 @@ async function run() {
   });
 
   await test("URL: HTTPS page rejects explicit ws:// (mixed content)", async () => {
-    const harness = loadReceiver("webos/pslink-client.js", {
+    const harness = loadReceiver("web/pslink-client.js", {
       protocol: "https:",
       origin: "https://tv.example",
     });
@@ -421,7 +421,7 @@ async function run() {
   // TEST 8: normalizeStreamUrl — HLS proxied to same origin on HTTPS
   // =====================================================================
   await test("Stream URL: HTTP HLS proxied to same-origin HTTPS", async () => {
-    const harness = loadReceiver("tizen/pslink-client.js", {
+    const harness = loadReceiver("web/pslink-client.js", {
       protocol: "https:",
       origin: "https://receiver.example",
     });
@@ -436,7 +436,7 @@ async function run() {
   });
 
   await test("Stream URL: non-HLS HTTP rejected on HTTPS page", async () => {
-    const harness = loadReceiver("webos/pslink-client.js", {
+    const harness = loadReceiver("web/pslink-client.js", {
       protocol: "https:",
       origin: "https://receiver.example",
     });
@@ -454,7 +454,7 @@ async function run() {
   // TEST 9: Pairing code normalization — Arabic/Indian digits
   // =====================================================================
   await test("Pairing code: Arabic-Indic digits normalized", async () => {
-    const harness = loadReceiver("tizen/pslink-client.js", {
+    const harness = loadReceiver("web/pslink-client.js", {
       protocol: "http:",
       origin: "http://tv.local",
     });
@@ -470,7 +470,7 @@ async function run() {
   // TEST 10: Protocol version consistency across all receivers
   // =====================================================================
   await test("Protocol: all receivers report PROTOCOL_VERSION = 2", async () => {
-    const platforms = ["tizen", "webos", "xbox-edge"];
+    const platforms = ["web", "xbox-edge"];
     for (const platform of platforms) {
       const harness = loadReceiver(
         platform + "/pslink-client.js",

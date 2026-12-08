@@ -5,10 +5,8 @@ import xml.etree.ElementTree as ET
 root = Path(__file__).resolve().parents[1]
 app = root / "receivers/tizen"
 required = [
-    "config.xml", "index.html", "app.js", "app.css",
-    "media-player.js", "pslink-client.js", "icon.png",
-    "shared/tv-remote.js",
-    "shared/pslink-spatial-captions.js",
+    "config.xml", "index.html", "app.js", "config.js", "i18n.js",
+    "platform.js", "style.css", "icon.png", "largeIcon.png", "panel-icon.png",
 ]
 
 def fail(message):

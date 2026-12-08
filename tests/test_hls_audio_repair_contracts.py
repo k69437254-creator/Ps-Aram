@@ -126,7 +126,14 @@ class HlsAudioRepairContracts(unittest.TestCase):
         self.assertIn('parsed.scheme.equals("https", ignoreCase = true)', phone)
         self.assertIn("configuredPublicBaseUrl", phone)
         self.assertIn("localIpv4Address()", phone)
-        self.assertIn('BuildConfig.PSLINK_PUBLIC_BASE_URL', service)
+        self.assertIn("PhoneReceiverServer.acquireHls(", service)
+        self.assertIn("fun acquireHls(", phone)
+
+        hls_factory = phone.split("fun acquireHls(", 1)[1].split("fun release(", 1)[0]
+        self.assertIn("BuildConfig.PSLINK_ALLOWED_ORIGINS", hls_factory)
+        self.assertIn("BuildConfig.PSLINK_PUBLIC_BASE_URL", hls_factory)
+        self.assertIn("OWNER_HLS", hls_factory)
+        self.assertIn("): PhoneReceiverServer = acquire(", hls_factory)
         self.assertIn('providers.gradleProperty("pslink.publicBaseUrl")', build)
         self.assertIn('buildConfigField("String", "PSLINK_PUBLIC_BASE_URL"', build)
 

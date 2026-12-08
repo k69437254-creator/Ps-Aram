@@ -17,7 +17,9 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import com.pslink.mobile.capture.PhoneReceiverServer
 import androidx.activity.result.contract.ActivityResultContracts
+import com.pslink.mobile.gamepacks.GameTranslationPackManager
 import java.util.concurrent.atomic.AtomicBoolean
 
 class PlatformHubActivity : AppCompatActivity() {
@@ -49,10 +51,7 @@ class PlatformHubActivity : AppCompatActivity() {
     private var dialogueCorpusStatusView: TextView? = null
     private val dialogueCorpusImporting = AtomicBoolean(false)
     private var gamePackStatusView: TextView? = null
-    private val gamePackImporting = AtomicBoolean(false)
-    private val openGameTranslationPacks = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isNotEmpty()) chooseGamePackSourceLanguage(uris)
-    }
+    private var gamePackManager: GameTranslationPackManager? = null
     private val openDialogueCorpus = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) importDialogueCorpus(uri)
     }
@@ -211,6 +210,7 @@ class PlatformHubActivity : AppCompatActivity() {
         addAudioModelPreparationCard(root)
         // PSLINK_GAME_PACK_LIBRARY_UI_V1: text-game packs are independent of audio context packs.
         addGameTranslationPackCard(root)
+        addGameTranslatorTvPairingCard(root)
 
         platformCard(
             root,
@@ -329,6 +329,7 @@ class PlatformHubActivity : AppCompatActivity() {
     }
 
     // PSLINK_GAME_PACK_LIBRARY_UI_V1
+    // PSLINK_GAMETRANSLATOR_AUTO_PACK_LIBRARY_V1
     private fun addGameTranslationPackCard(root: LinearLayout) {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -337,14 +338,14 @@ class PlatformHubActivity : AppCompatActivity() {
             background = cardBackground()
         }
         root.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
-        text(card, "مكتبة حزم ترجمة الألعاب", 18f, white, true)
+        text(card, "مكتبة ترجمة الألعاب العربية", 18f, white, true)
         text(
             card,
-            "استورد حزمًا ثنائية اللغة لكل لعبة. سيبحث OCR في النص المستخرج عن ترجمة عربية جاهزة أولًا، ثم يستخدم محرك ML Kit الحالي عند عدم وجود تطابق آمن. هذه المكتبة مستقلة تمامًا عن ترجمة صوت اللعبة.",
+            "يتحقق PS-Link تلقائيًا من خادم الحزم، وينزّل الحزم العربية الأصلية ويخزنها محليًا. عند اللعب على PS5 يقرأ اسم اللعبة النشطة ويختار حزمته؛ وإذا لم تتوفر هوية مؤكدة يستخدم بوابة المطابقة المحافظة. لا حاجة إلى استيراد ملفات يدويًا.",
             13f, muted, false, 7
         )
         gamePackStatusView = TextView(this).apply {
-            text = "لم تُستورد حزم ألعاب بعد. تُحفظ الحزم داخل مساحة التطبيق الخاصة."
+            text = "جارٍ تجهيز مكتبة الحزم العربية…"
             textSize = 13f
             setTextColor(white)
             textDirection = View.TEXT_DIRECTION_RTL
@@ -352,119 +353,44 @@ class PlatformHubActivity : AppCompatActivity() {
             setLineSpacing(dp(3).toFloat(), 1.03f)
         }
         card.addView(gamePackStatusView, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-        button(card, "استيراد حزم الألعاب العربية", true) {
-            openGameTranslationPacks.launch(arrayOf("*/*"))
+        button(card, "تحديث مكتبة الحزم الآن", false) {
+            gamePackManager?.refreshAsync(force = true) { message ->
+                runOnUiThread { gamePackStatusView?.text = message }
+            }
         }
         refreshGamePackLibraryStatus()
     }
 
     private fun refreshGamePackLibraryStatus() {
         val statusView = gamePackStatusView ?: return
-        Thread({
-            val store = GameTranslationPackStore(applicationContext)
-            val stats = try {
-                runCatching { store.libraryStats() }.getOrNull()
-            } finally {
-                store.close()
-            }
+        val manager = GameTranslationPackManager.get(applicationContext)
+        gamePackManager = manager
+        statusView.text = manager.statusText()
+        manager.refreshAsync(force = false) { message ->
             runOnUiThread {
-                if (gamePackStatusView === statusView && !isFinishing && !isDestroyed &&
-                    !gamePackImporting.get()) {
-                    statusView.text = when {
-                        stats == null -> "تعذر قراءة مكتبة حزم الألعاب المحفوظة."
-                        stats.entries == 0 -> "لم تُستورد حزم ألعاب بعد. تُحفظ الحزم داخل مساحة التطبيق الخاصة."
-                        else -> "المكتبة المحفوظة: ${stats.packs} حزمة و${stats.entries} عبارة ثنائية اللغة."
-                    }
+                if (gamePackStatusView === statusView && !isFinishing && !isDestroyed) {
+                    statusView.text = message
                 }
             }
-        }, "PSLink-Game-Pack-Stats").apply {
-            isDaemon = true
-            start()
         }
     }
 
-    private fun chooseGamePackSourceLanguage(uris: List<Uri>) {
-        val labels = arrayOf("الإنجليزية", "التركية", "اليابانية", "الصينية", "الكورية")
-        val codes = arrayOf("en", "tr", "ja", "zh", "ko")
-        AlertDialog.Builder(this)
-            .setTitle("لغة النص الأصلي في الحزم")
-            .setItems(labels) { _, selected ->
-                AlertDialog.Builder(this)
-                    .setTitle("تأكيد لغة الترجمة")
-                    .setMessage(
-                        "سيُضاف محتوى الملفات إلى مكتبة الترجمة العربية. أؤكد أن ترجمات الحزم عربية وليست تركية أو بلغة أخرى. سيرفض التطبيق أي ملف يعلن صراحةً أن لغة هدفه ليست العربية."
-                    )
-                    .setPositiveButton("أؤكد أن ترجمات الحزم عربية") { _, _ ->
-                        importGameTranslationPacks(uris, codes[selected])
-                    }
-                    .setNegativeButton("إلغاء", null)
-                    .show()
-            }
-            .setNegativeButton("إلغاء", null)
-            .show()
-    }
-
-    private fun importGameTranslationPacks(uris: List<Uri>, sourceLanguage: String) {
-        if (!gamePackImporting.compareAndSet(false, true)) return
-        gamePackStatusView?.text = "جارٍ فحص الحزم وبناء فهرس محلي آمن…"
-        Thread({
-            val store = GameTranslationPackStore(applicationContext)
-            val importedReports = ArrayList<GameTranslationPackStore.ImportReport>()
-            val errors = ArrayList<String>()
-            try {
-                uris.forEachIndexed { index, uri ->
-                    try {
-                        val report = store.importFromUri(uri, sourceLanguage, assumeArabicTarget = true) { processed ->
-                            runOnUiThread {
-                                gamePackStatusView?.text = "جارٍ فهرسة الحزمة ${index + 1} من ${uris.size}: $processed عبارة…"
-                            }
-                        }
-                        importedReports.add(report)
-                    } catch (error: Exception) {
-                        val label = uri.lastPathSegment?.substringAfterLast('/') ?: "ملف ${index + 1}"
-                        errors.add("$label: ${error.localizedMessage ?: "ملف غير صالح"}")
-                    }
-                    val completed = index + 1
-                    runOnUiThread {
-                        gamePackStatusView?.text = "جارٍ استيراد الملفات: $completed من ${uris.size}…"
-                    }
-                }
-                val stats = store.libraryStats()
-                runOnUiThread {
-                    val summary = buildString {
-                        append("المكتبة الآن: ${stats.packs} حزمة و${stats.entries} عبارة ثنائية اللغة. ")
-                        append("نجح استيراد ${importedReports.size} ملفًا.")
-                        if (importedReports.isNotEmpty()) {
-                            append("\n")
-                            append(importedReports.take(5).joinToString("، ") { "${it.gameTitle}: ${it.importedEntries}" })
-                        }
-                        if (errors.isNotEmpty()) {
-                            append("\nتعذر استيراد ${errors.size} ملفًا: ")
-                            append(errors.take(3).joinToString("؛ "))
-                        }
-                    }
-                    gamePackStatusView?.text = summary
-                    Toast.makeText(
-                        this,
-                        if (importedReports.isNotEmpty()) "اكتمل استيراد حزم ترجمة الألعاب" else "لم تُستورد أي حزمة",
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
-            } catch (error: Exception) {
-                runOnUiThread {
-                    gamePackStatusView?.text = "تعذر إكمال فهرسة الحزم: ${error.localizedMessage ?: "خطأ غير معروف"}"
-                }
-            } finally {
-                try {
-                    store.close()
-                } finally {
-                    gamePackImporting.set(false)
-                }
-            }
-        }, "PSLink-Game-Translation-Pack-Import").apply {
-            isDaemon = true
-            start()
+    // PSLINK_GAME_TRANSLATOR_TV_PAIRING_CARD_V1
+    private fun addGameTranslatorTvPairingCard(root: LinearLayout) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(dp(16), dp(15), dp(16), dp(16))
+            background = cardBackground()
         }
+        root.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+        val code = PhoneReceiverServer.getOrCreatePairingCode(applicationContext)
+        val host = PhoneReceiverServer.localIpv4Address()
+        text(card, "ربط تلفاز Samsung / LG عبر HDMI", 17f, white, true)
+        text(card, if (host == null) "اتصل بالهاتف والتلفاز بالشبكة نفسها لعرض عنوان الاتصال." else "عنوان الهاتف: http://$host:8765/hello", 13f, muted, false, 7)
+        text(card, "رمز الاقتران", 12f, muted, true, 12)
+        text(card, code, 30f, blue, true, 2)
+        text(card, "أدخل هذا الرمز في تطبيق PS Link TV. يبدأ خادم الاقتران تلقائيًا مع تشغيل ترجمة OCR في جلسة PS5؛ ولا يحتاج التلفاز إلى بث HLS أو إذن مشاركة شاشة الهاتف.", 12f, muted, false, 6)
     }
 
     private fun importDialogueCorpus(uri: Uri) {
@@ -741,6 +667,7 @@ class PlatformHubActivity : AppCompatActivity() {
         addAudioModelPreparationCard(root)
         // PSLINK_GAME_PACK_LIBRARY_UI_V1: text-game packs are independent of audio context packs.
         addGameTranslationPackCard(root)
+        addGameTranslatorTvPairingCard(root)
 
         info(
             root,

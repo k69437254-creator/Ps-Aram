@@ -131,7 +131,8 @@ stream_methods = r'''
 					binding.psLinkLiveOcrButton.text = "ترجمة حية"
 					livePrefs.edit().putBoolean("enabled", false).apply()
 				}
-			} }, sessionId = java.util.UUID.randomUUID().toString())
+			} }, sessionId = java.util.UUID.randomUUID().toString(),
+			  consoleHost = viewModel.connectInfo.host, isPs5 = viewModel.connectInfo.ps5)
 
 		binding.psLinkLiveOcrButton.setOnClickListener {
 			val engine = psLinkTranslator ?: return@setOnClickListener

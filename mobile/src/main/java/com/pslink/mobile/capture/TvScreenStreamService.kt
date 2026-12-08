@@ -219,12 +219,11 @@ class TvScreenStreamService : Service() {
 
             if (phonePairingCode != null) {
                 val hlsDirectory = File(cacheDir, "pslink-hls")
-                val receiver = PhoneReceiverServer(
+                val receiver = PhoneReceiverServer.acquireHls(
+                    applicationContext,
                     phonePairingCode,
                     hlsDirectory,
-                    BuildConfig.PSLINK_ALLOWED_ORIGINS,
-                    BuildConfig.PSLINK_PUBLIC_BASE_URL,
-                    webReceiverAssets = loadWebReceiverAssets()
+                    loadWebReceiverAssets()
                 )
                 phoneReceiverServer = receiver
                 val publisher = HlsTransportStreamPublisher(
@@ -243,7 +242,7 @@ class TvScreenStreamService : Service() {
                 chiakiPcmRegistration = ChiakiPcmHlsBridge.attach { pcm, rate, channelCount, ptsNs ->
                     handleChiakiPcm(pcm, rate, channelCount, ptsNs)
                 }
-                receiver.start()
+                // acquireHls starts or reuses the shared server; OCR may already own it.
             }
 
             sink?.configureMediaStream(streamWidth, streamHeight, 0, 30)
@@ -443,8 +442,9 @@ class TvScreenStreamService : Service() {
 
         runCatching { hlsPublisher?.stop() }
         hlsPublisher = null
-        runCatching { phoneReceiverServer?.stop() }
+        runCatching { phoneReceiverServer?.notifyStreamUnavailable() }
         phoneReceiverServer = null
+        PhoneReceiverServer.release("hls")
 
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()

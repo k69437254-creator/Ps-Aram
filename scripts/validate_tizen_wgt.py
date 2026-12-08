@@ -11,12 +11,16 @@ import xml.etree.ElementTree as ET
 REQUIRED = {
     "config.xml",
     "index.html",
-    "app.css",
     "app.js",
-    "media-player.js",
-    "pslink-client.js",
-    "shared/pslink-spatial-captions.js",
-    "shared/tv-remote.js",
+    "config.js",
+    "i18n.js",
+    "platform.js",
+    "style.css",
+    "icon.png",
+    "largeIcon.png",
+    "panel-icon.png",
+    "LICENSE-GameTranslator-AGPL-3.0.txt",
+    "NOTICE-GameTranslator.txt",
 }
 SIGNATURES = {"author-signature.xml", "signature1.xml"}
 FORBIDDEN = ("/tests/", "webrtc-diagnostic.html", "webrtc-diagnostic.js", "README.md")
