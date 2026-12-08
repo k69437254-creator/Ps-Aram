@@ -776,7 +776,9 @@ static void android_chiaki_audio_recording_frame(int16_t *samples, size_t sample
 {
     AndroidChiakiSession *session = user;
     if(session)
+    {
         android_chiaki_video_decoder_audio_sample(&session->video_decoder, samples, samples_count);
+    }
 }
 '''
         if struct_end not in src:

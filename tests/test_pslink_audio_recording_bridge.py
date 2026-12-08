@@ -2,6 +2,7 @@
 """Regression tests for chaining PS Link recording onto Chiaki's active PCM callback."""
 from pathlib import Path
 import importlib.util
+import re
 import tempfile
 import unittest
 
@@ -67,6 +68,18 @@ class AudioRecorderBridgeTests(unittest.TestCase):
         self.assertIn(primary_setter, source)
         self.assertIn(RECORD_SETTER, source)
         self.assertEqual(source.count("android_chiaki_audio_recording_frame"), 2)
+        callback = re.search(
+            r"static void android_chiaki_audio_recording_frame\s*\([^)]*\)\s*\{(.*?)\n\}",
+            source,
+            re.S,
+        )
+        self.assertIsNotNone(callback, "decoded-audio callback must exist")
+        guard = re.search(r"if\s*\(session\)\s*\{(.*?)\}", callback.group(1), re.S)
+        self.assertIsNotNone(guard, "session-dependent calls must be inside a braced null guard")
+        self.assertIn(
+            "android_chiaki_video_decoder_audio_sample(&session->video_decoder, samples, samples_count);",
+            guard.group(1),
+        )
         self.assertEqual(source.count(RECORD_SETTER), 1)
         self.assertLess(source.index(primary_setter), source.index(RECORD_SETTER))
         self.assertLess(
