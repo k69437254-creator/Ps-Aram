@@ -223,7 +223,7 @@ class TvScreenStreamService : Service() {
                     applicationContext,
                     phonePairingCode,
                     hlsDirectory,
-                    loadWebReceiverAssets()
+                    webReceiverAssets = loadWebReceiverAssets()
                 )
                 phoneReceiverServer = receiver
                 val publisher = HlsTransportStreamPublisher(
