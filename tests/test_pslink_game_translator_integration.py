@@ -59,14 +59,44 @@ class GameTranslatorIntegrationContracts(unittest.TestCase):
         self.assertIn('LINES_TO_OPEN = 3', gate)
         self.assertIn('WINDOW_MS = 5 * 60 * 1000L', gate)
 
-    def test_only_ocr_uses_the_game_pack_manager(self):
+    def test_shared_game_pack_is_used_by_ocr_and_audio_not_asr(self):
         live = read("mobile/src/main/java/com/pslink/mobile/LiveGameTranslator.kt")
+        audio = read("mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt")
+        asr = read("mobile/src/main/java/com/pslink/mobile/GoogleMlKitStreamingAsr.kt")
         self.assertIn('PSLINK_GAME_TRANSLATOR_ARABIC_PACK_LOOKUP_V1', live)
         self.assertIn('gameTranslationPackManager.lookupArabic(original)', live)
         self.assertIn('consoleHost =', read("scripts/prepare_pslink_upstream.py"))
-        self.assertNotIn('GameTranslationPackManager', read("mobile/src/main/java/com/pslink/mobile/LiveAudioDialogueTranslator.kt"))
-        self.assertNotIn('GameTranslationPackManager', read("mobile/src/main/java/com/pslink/mobile/GoogleMlKitStreamingAsr.kt"))
+        self.assertIn('GameTranslationPackManager.get(appContext)', audio)
+        self.assertIn('gameTranslationPackManager.lookupArabic(request.text)', audio)
+        self.assertLess(
+            audio.index('GameDialogueLexicon.contextualOverride'),
+            audio.index('gameTranslationPackManager.lookupArabic(request.text)')
+        )
+        self.assertLess(
+            audio.index('gameTranslationPackManager.lookupArabic(request.text)'),
+            audio.index('translator.translate(request.text)')
+        )
+        self.assertNotIn('GameTranslationPackManager', asr)
         self.assertNotIn('gameTranslationPackStore', live)
+
+    def test_gta6_release_pack_is_bundled_and_hash_verified(self):
+        import gzip
+        import hashlib
+
+        manager = read("mobile/src/main/java/com/pslink/mobile/gamepacks/GameTranslationPackManager.kt")
+        asset = ROOT / "mobile/src/main/assets/gamepacks/gta6.json.gz"
+        self.assertIn('context.assets.open("gamepacks/gta6.json.gz")', manager)
+        self.assertIn('bundled = { listOf("gta6.json.gz" to bundledPackLoader) }', manager)
+        self.assertIn('bundledHashes = { setOf(bundledPackSha256) }', manager)
+        self.assertTrue(asset.is_file(), "GTA VI bundled pack asset is missing")
+        self.assertEqual(asset.stat().st_size, 14_708_142)
+        self.assertEqual(
+            hashlib.sha256(asset.read_bytes()).hexdigest(),
+            "28b4f5633fe54bde65085dacecae89211ae67769b5a7885b33fb6910474190be",
+        )
+        with gzip.open(asset, "rb") as stream:
+            self.assertTrue(stream.read(len(b'{"format":1,"id":"gta6","title":"Grand Theft Auto VI","entries":{'))
+                            .startswith(b'{"format":1,"id":"gta6","title":"Grand Theft Auto VI","entries":{'))
 
     def test_automatic_ui_replaces_manual_file_import(self):
         hub = read("mobile/src/main/java/com/pslink/mobile/PlatformHubActivity.kt")

@@ -24,13 +24,22 @@ class GameTranslationPackManager private constructor(context: Context) {
     }
 
     private val directory = File(context.filesDir, "pslink-game-translator-packs/ar")
+    // The GTA VI pack is bundled as a verified gzip asset; its bytes are shared by
+    // GamePackLibrary and PackStore's bundled-hash check to avoid a duplicate download.
+    private val bundledPackLoader: () -> ByteArray = {
+        context.assets.open("gamepacks/gta6.json.gz").use { it.readBytes() }
+    }
+    private val bundledPackSha256: String by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        PackStore.sha256(bundledPackLoader())
+    }
     private val store = PackStore(
         directory = directory,
         server = HttpPackServer(PackStore.DEFAULT_URL),
+        bundledHashes = { setOf(bundledPackSha256) },
         language = PackTranslation.packLanguage("en", "ar") ?: "ar"
     )
     private val library = GamePackLibrary(
-        bundled = null,
+        bundled = { listOf("gta6.json.gz" to bundledPackLoader) },
         userDirectory = directory,
         lowPriority = { store.legacyIds() }
     )
