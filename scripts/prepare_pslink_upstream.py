@@ -132,7 +132,7 @@ stream_methods = r'''
 					livePrefs.edit().putBoolean("enabled", false).apply()
 				}
 			} }, sessionId = java.util.UUID.randomUUID().toString(),
-			  consoleHost = viewModel.connectInfo.host, isPs5 = viewModel.connectInfo.ps5)
+			  consoleHost = viewModel.session.connectInfo.host, isPs5 = viewModel.session.connectInfo.ps5)
 
 		binding.psLinkLiveOcrButton.setOnClickListener {
 			val engine = psLinkTranslator ?: return@setOnClickListener
