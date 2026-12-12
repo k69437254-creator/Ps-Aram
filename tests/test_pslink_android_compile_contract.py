@@ -263,6 +263,7 @@ class StreamActivity {
 \t}
 
 \tprivate fun installStreamTools() {
+\t\tpsLinkTranslator = LiveGameTranslator(this, sessionId = java.util.UUID.randomUUID().toString())
 \t\tviewModel.session.decodedAudioSampleCallback = { data, sampleRate, channels, ptsNs ->
 \t\t\tpsLinkTvClient?.sendAudioSample(data, sampleRate, channels, ptsNs)
 \t\t\tcom.pslink.mobile.capture.ChiakiPcmHlsBridge.publish(data, sampleRate, channels, ptsNs)

@@ -369,8 +369,8 @@ def patch_stream_activity() -> None:
     if method_count == 0:
         source = replace_once(
             source,
-            "\tprivate fun startPsLinkLiveTranslation(language: str)\n",
-            toggle_method + "\tprivate fun startPsLinkLiveTranslation(language: str)\n",
+            "\tprivate fun startPsLinkLiveTranslation(language: String)\n",
+            toggle_method + "\tprivate fun startPsLinkLiveTranslation(language: String)\n",
             "add the audio translation toggle handler",
         )
         method_count = source.count(method_signature)
