@@ -196,6 +196,7 @@ internal class GoogleMlKitStreamingAsr(
             }
         }
     }
+    }
 
     private fun stopStreamingSession() {
         // Google documents stopRecognition() before closing the AudioSource/PFD.
