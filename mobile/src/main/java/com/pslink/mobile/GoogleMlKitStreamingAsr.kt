@@ -169,7 +169,8 @@ internal class GoogleMlKitStreamingAsr(
 
         // PSLINK_GOOGLE_PFD_REALTIME_PACER_V1: Google's custom STREAMING PFD must be fed at real time.
         writerJob = scope.launch(Dispatchers.IO) {
-            ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]).use { output ->
+            try {
+                ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]).use { output ->
                 var nextWriteAtNs = System.nanoTime()
                 while (isActive && started.get()) {
                     val bytes = withContext(Dispatchers.IO) {
@@ -186,7 +187,7 @@ internal class GoogleMlKitStreamingAsr(
                         nextWriteAtNs = System.nanoTime()
                     }
                 }
-            }
+                }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Throwable) {

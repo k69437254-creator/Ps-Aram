@@ -331,9 +331,6 @@ def patch_stream_activity() -> None:
 
     toggle_method = """\tprivate fun togglePsLinkAudioDialogueTranslation()
 \t{
-\t\tval livePrefs = getSharedPreferences("pslink_live", MODE_PRIVATE)
-\t\tlivePrefs.edit().putString("translation_mode", "audio").putBoolean("enabled", false).apply()
-\t\tbinding.psLinkTranslationModeButton.text = "الوضع: صوت"
 \t\tval engine = psLinkAudioDialogueTranslator ?: return
 \t\tif(engine.isRunning) {
 \t\t\tengine.stop()
